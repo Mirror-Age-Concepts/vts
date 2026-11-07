@@ -1,0 +1,18 @@
+Options -Indexes
+
+# Uploads are data, never code: refuse to map or run any executable type.
+RemoveHandler .php .phtml .phar .php3 .php4 .php5 .php7 .php8
+RemoveType .php .phtml .phar
+
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pl|py|cgi|sh|shtml|html?|htaccess|htpasswd|ini|log|sql|bak)$">
+    SetHandler none
+    Require all denied
+</FilesMatch>
+
+<IfModule php_module>
+    php_flag engine off
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>

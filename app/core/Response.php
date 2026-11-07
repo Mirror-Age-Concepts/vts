@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vts\Core;
+
+/**
+ * Response helpers for JSON and HTTP redirects.
+ */
+class Response
+{
+    public static function json($data, int $status = 200): void
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    public static function error(string $message, int $status = 400, array $errors = []): void
+    {
+        self::json(['success' => false, 'message' => $message, 'errors' => $errors], $status);
+    }
+
+    public static function success($data = [], string $message = 'OK', int $status = 200): void
+    {
+        self::json(['success' => true, 'message' => $message, 'data' => $data], $status);
+    }
+
+    public static function redirect(string $path): void
+    {
+        header('Location: ' . url($path));
+        exit;
+    }
+
+    public static function status(int $code): void
+    {
+        http_response_code($code);
+    }
+
+    public static function notFound(): void
+    {
+        if (Request::hasToken() || Request::wantsJson()) {
+            self::json(['success' => false, 'message' => 'Not found'], 404);
+        }
+        http_response_code(404);
+        require View::dir() . '/errors/404.php';
+        exit;
+    }
+
+    /** Unsupported HTTP verb on an existing path (Module 02). */
+    public static function methodNotAllowed(array $allowed): void
+    {
+        if ($allowed) {
+            header('Allow: ' . implode(', ', array_unique($allowed)));
+        }
+        if (Request::hasToken() || Request::wantsJson()) {
+            self::json(['success' => false, 'message' => 'Method not allowed'], 405);
+        }
+        http_response_code(405);
+        require View::dir() . '/errors/405.php';
+        exit;
+    }
+}

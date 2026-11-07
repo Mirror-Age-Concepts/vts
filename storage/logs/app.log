@@ -1,0 +1,430 @@
+[2026-08-15 10:11:57] Vts\Core\Router::add(): Argument #1 ($methods) must be of type array, string given, called in C:\xampp\htdocs\vts\app\core\Router.php on line 29 @ C:\xampp\htdocs\vts\app\core\Router.php:17
+#0 C:\xampp\htdocs\vts\app\core\Router.php(29): Vts\Core\Router->add('GET', 'login', 'Vts\\Controllers...', 'showLogin')
+#1 C:\xampp\htdocs\vts\app\routes.php(29): Vts\Core\Router->get('login', 'Vts\\Controllers...', 'showLogin')
+#2 C:\xampp\htdocs\vts\public\index.php(27): require('C:\\xampp\\htdocs...')
+#3 {main}
+[2026-08-15 10:20:05] Vts\Core\Router::add(): Argument #1 ($methods) must be of type array, string given, called in C:\xampp\htdocs\vts\app\core\Router.php on line 29 @ C:\xampp\htdocs\vts\app\core\Router.php:17
+#0 C:\xampp\htdocs\vts\app\core\Router.php(29): Vts\Core\Router->add('GET', 'login', 'Vts\\Controllers...', 'showLogin')
+#1 C:\xampp\htdocs\vts\app\routes.php(29): Vts\Core\Router->get('login', 'Vts\\Controllers...', 'showLogin')
+#2 C:\xampp\htdocs\vts\public\index.php(27): require('C:\\xampp\\htdocs...')
+#3 {main}
+[2026-08-15 10:39:27] Vts\Core\Router::add(): Argument #1 ($methods) must be of type array, string given, called in C:\xampp\htdocs\vts\app\core\Router.php on line 29 @ C:\xampp\htdocs\vts\app\core\Router.php:17
+#0 C:\xampp\htdocs\vts\app\core\Router.php(29): Vts\Core\Router->add('GET', 'login', 'Vts\\Controllers...', 'showLogin')
+#1 C:\xampp\htdocs\vts\app\routes.php(29): Vts\Core\Router->get('login', 'Vts\\Controllers...', 'showLogin')
+#2 C:\xampp\htdocs\vts\public\index.php(27): require('C:\\xampp\\htdocs...')
+#3 {main}
+[2026-08-15 10:39:31] Vts\Core\Router::add(): Argument #1 ($methods) must be of type array, string given, called in C:\xampp\htdocs\vts\app\core\Router.php on line 29 @ C:\xampp\htdocs\vts\app\core\Router.php:17
+#0 C:\xampp\htdocs\vts\app\core\Router.php(29): Vts\Core\Router->add('GET', 'login', 'Vts\\Controllers...', 'showLogin')
+#1 C:\xampp\htdocs\vts\app\routes.php(29): Vts\Core\Router->get('login', 'Vts\\Controllers...', 'showLogin')
+#2 C:\xampp\htdocs\vts\public\index.php(27): require('C:\\xampp\\htdocs...')
+#3 {main}
+[2026-08-15 10:40:18] Vts\Core\View::render(): Argument #3 ($layout) must be of type ?string, bool given, called in C:\xampp\htdocs\vts\app\controllers\AuthController.php on line 20 @ C:\xampp\htdocs\vts\app\core\View.php:23
+#0 C:\xampp\htdocs\vts\app\controllers\AuthController.php(20): Vts\Core\View::render('auth/login', Array, false)
+#1 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\AuthController->showLogin()
+#2 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#3 {main}
+[2026-08-15 10:40:22] Vts\Core\View::render(): Argument #3 ($layout) must be of type ?string, bool given, called in C:\xampp\htdocs\vts\app\controllers\AuthController.php on line 20 @ C:\xampp\htdocs\vts\app\core\View.php:23
+#0 C:\xampp\htdocs\vts\app\controllers\AuthController.php(20): Vts\Core\View::render('auth/login', Array, false)
+#1 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\AuthController->showLogin()
+#2 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#3 {main}
+[2026-08-15 10:50:37] SQLSTATE[42S02]: Base table or view not found: 1146 Table 'vts.rate_limits' doesn't exist @ C:\xampp\htdocs\vts\app\core\Database.php:53
+#0 C:\xampp\htdocs\vts\app\core\Database.php(53): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(76): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(45): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'VTS@Admin#')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-08-15 10:51:13] SQLSTATE[42S02]: Base table or view not found: 1146 Table 'vts.rate_limits' doesn't exist @ C:\xampp\htdocs\vts\app\core\Database.php:53
+#0 C:\xampp\htdocs\vts\app\core\Database.php(53): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(76): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(45): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'VTS@Admin#')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-08-15 10:55:56] PDO::__construct(): Argument #3 ($password) must be of type ?string, bool given @ C:\xampp\htdocs\vts\app\core\Database.php:34
+#0 C:\xampp\htdocs\vts\app\core\Database.php(34): PDO->__construct('mysql:host=127....', 'root', Object(SensitiveParameterValue), Array)
+#1 C:\xampp\htdocs\vts\app\core\Database.php(53): Vts\Core\Database::connection()
+#2 C:\xampp\htdocs\vts\app\core\Database.php(76): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#4 C:\xampp\htdocs\vts\app\core\Auth.php(45): Vts\Core\RateLimit::hit('login:::1')
+#5 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'VTS@Admin#')
+#6 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\AuthController->login()
+#7 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#8 {main}
+[2026-08-15 11:01:58] PDO::__construct(): Argument #3 ($password) must be of type ?string, bool given @ C:\xampp\htdocs\vts\app\core\Database.php:34
+#0 C:\xampp\htdocs\vts\app\core\Database.php(34): PDO->__construct('mysql:host=127....', 'root', Object(SensitiveParameterValue), Array)
+#1 C:\xampp\htdocs\vts\app\core\Database.php(53): Vts\Core\Database::connection()
+#2 C:\xampp\htdocs\vts\app\core\Database.php(76): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#4 C:\xampp\htdocs\vts\app\core\Auth.php(45): Vts\Core\RateLimit::hit('login:::1')
+#5 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('janedoe@mirrora...', 'Password123')
+#6 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\AuthController->login()
+#7 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#8 {main}
+[2026-08-15 11:13:17] Class "Auth" not found @ C:\Users\Mirror Age Concepts\AppData\Local\Temp\opencode\mkhash.php:5
+#0 {main}
+[2026-08-15 11:14:06] PDO::__construct(): Argument #3 ($password) must be of type ?string, bool given @ C:\xampp\htdocs\vts\app\core\Database.php:34
+#0 C:\xampp\htdocs\vts\app\core\Database.php(34): PDO->__construct('mysql:host=127....', 'root', Object(SensitiveParameterValue), Array)
+#1 C:\xampp\htdocs\vts\app\core\Database.php(53): Vts\Core\Database::connection()
+#2 C:\xampp\htdocs\vts\app\core\Database.php(76): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#4 C:\xampp\htdocs\vts\app\core\Auth.php(45): Vts\Core\RateLimit::hit('login:127_0_0_1')
+#5 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'Vts@87a0ce9a!')
+#6 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\AuthController->login()
+#7 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#8 {main}
+[2026-08-15 11:19:39] SQLSTATE[HY093]: Invalid parameter number @ C:\xampp\htdocs\vts\app\core\Database.php:65
+#0 C:\xampp\htdocs\vts\app\core\Database.php(65): PDOStatement->execute()
+#1 C:\xampp\htdocs\vts\app\core\Database.php(71): Vts\Core\Database::run('SELECT a.full_n...', Array)
+#2 C:\xampp\htdocs\vts\app\controllers\ReportController.php(41): Vts\Core\Database::fetchAll('SELECT a.full_n...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\ReportController->index()
+#4 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#5 {main}
+[2026-08-15 11:19:42] SQLSTATE[HY093]: Invalid parameter number @ C:\xampp\htdocs\vts\app\core\Database.php:65
+#0 C:\xampp\htdocs\vts\app\core\Database.php(65): PDOStatement->execute()
+#1 C:\xampp\htdocs\vts\app\core\Database.php(71): Vts\Core\Database::run('SELECT a.full_n...', Array)
+#2 C:\xampp\htdocs\vts\app\controllers\ReportController.php(41): Vts\Core\Database::fetchAll('SELECT a.full_n...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\ReportController->index()
+#4 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#5 {main}
+[2026-08-15 11:20:03] Undefined variable $lgas @ C:\xampp\htdocs\vts\app\views\supporters\form.php:66
+[2026-08-15 11:20:03] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:66
+[2026-08-15 11:20:03] Undefined variable $wards @ C:\xampp\htdocs\vts\app\views\supporters\form.php:75
+[2026-08-15 11:20:03] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:75
+[2026-08-15 11:20:03] Undefined variable $pus @ C:\xampp\htdocs\vts\app\views\supporters\form.php:84
+[2026-08-15 11:20:03] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:84
+[2026-08-15 11:20:31] Undefined variable $lgas @ C:\xampp\htdocs\vts\app\views\supporters\form.php:66
+[2026-08-15 11:20:31] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:66
+[2026-08-15 11:20:31] Undefined variable $wards @ C:\xampp\htdocs\vts\app\views\supporters\form.php:75
+[2026-08-15 11:20:31] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:75
+[2026-08-15 11:20:31] Undefined variable $pus @ C:\xampp\htdocs\vts\app\views\supporters\form.php:84
+[2026-08-15 11:20:31] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:84
+[2026-08-15 15:14:15] Undefined variable $lgas @ C:\xampp\htdocs\vts\app\views\supporters\form.php:66
+[2026-08-15 15:14:15] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:66
+[2026-08-15 15:14:15] Undefined variable $wards @ C:\xampp\htdocs\vts\app\views\supporters\form.php:75
+[2026-08-15 15:14:15] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:75
+[2026-08-15 15:14:15] Undefined variable $pus @ C:\xampp\htdocs\vts\app\views\supporters\form.php:84
+[2026-08-15 15:14:15] foreach() argument must be of type array|object, null given @ C:\xampp\htdocs\vts\app\views\supporters\form.php:84
+[2026-08-15 17:17:53] Cannot modify header information - headers already sent by (output started at C:\Users\Mirror Age Concepts\AppData\Local\Temp\opencode\checkpw.php:8) @ C:\xampp\htdocs\vts\app\core\Auth.php:123
+[2026-08-15 17:18:13] SQLSTATE[HY093]: Invalid parameter number: parameter was not defined @ C:\xampp\htdocs\vts\app\core\Database.php:64
+#0 C:\xampp\htdocs\vts\app\core\Database.php(64): PDOStatement->bindValue('c', 1, 1)
+#1 C:\xampp\htdocs\vts\app\core\Database.php(102): Vts\Core\Database::run('SELECT a.full_n...', Array)
+#2 C:\xampp\htdocs\vts\app\controllers\ReportController.php(65): Vts\Core\Database::fetchAll('SELECT a.full_n...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\ReportController->index()
+#4 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#5 {main}
+[2026-08-15 17:18:13] SQLSTATE[42S22]: Column not found: 1054 Unknown column 'campaign_id' in 'where clause' @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT id, name...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(102): Vts\Core\Database::run('SELECT id, name...', Array)
+#2 C:\xampp\htdocs\vts\app\controllers\ElectionController.php(56): Vts\Core\Database::fetchAll('SELECT id, name...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\ElectionController->index()
+#4 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#5 {main}
+[2026-08-15 17:18:33] SQLSTATE[HY093]: Invalid parameter number: parameter was not defined @ C:\xampp\htdocs\vts\app\core\Database.php:64
+#0 C:\xampp\htdocs\vts\app\core\Database.php(64): PDOStatement->bindValue('c', 1, 1)
+#1 C:\xampp\htdocs\vts\app\core\Database.php(102): Vts\Core\Database::run('SELECT a.full_n...', Array)
+#2 C:\xampp\htdocs\vts\app\controllers\ReportController.php(65): Vts\Core\Database::fetchAll('SELECT a.full_n...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\ReportController->index()
+#4 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#5 {main}
+[2026-08-15 17:18:33] SQLSTATE[42S22]: Column not found: 1054 Unknown column 'campaign_id' in 'where clause' @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT id, name...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(102): Vts\Core\Database::run('SELECT id, name...', Array)
+#2 C:\xampp\htdocs\vts\app\controllers\ElectionController.php(56): Vts\Core\Database::fetchAll('SELECT id, name...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\ElectionController->index()
+#4 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#5 {main}
+[2026-08-16 12:03:11] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 12:04:27] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 12:04:30] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 12:04:31] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 12:04:34] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 12:18:21] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 12:18:34] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 12:18:39] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 14:22:38] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 14:51:47] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 14:51:57] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 15:21:06] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 15:21:33] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 15:21:35] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 15:21:36] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 15:22:53] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 15:33:12] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 15:48:04] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 16:05:31] Unknown named parameter $state @ C:\xampp\htdocs\vts\app\core\Router.php:75
+#0 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#1 {main}
+[2026-08-16 20:24:12] SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '5-Bauchi North' for key 'uq_const_state_name' @ C:\xampp\htdocs\vts\app\core\Database.php:66
+#0 C:\xampp\htdocs\vts\app\core\Database.php(66): PDOStatement->execute()
+#1 C:\xampp\htdocs\vts\app\core\Database.php(122): Vts\Core\Database::run('INSERT INTO con...', Array)
+#2 C:\xampp\htdocs\vts\database\inec\import_constituencies.php(108): Vts\Core\Database::insert('constituencies', Array)
+#3 {main}
+[2026-08-16 21:21:01] SQLSTATE[HY093]: Invalid parameter number: parameter was not defined @ C:\xampp\htdocs\vts\app\core\Database.php:64
+#0 C:\xampp\htdocs\vts\app\core\Database.php(64): PDOStatement->bindValue('state', 23, 1)
+#1 C:\xampp\htdocs\vts\app\core\Database.php(102): Vts\Core\Database::run('SELECT DATE_FOR...', Array)
+#2 C:\xampp\htdocs\vts\app\controllers\ReportController.php(87): Vts\Core\Database::fetchAll('SELECT DATE_FOR...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Router.php(75): Vts\Controllers\ReportController->index()
+#4 C:\xampp\htdocs\vts\public\index.php(29): Vts\Core\Router->dispatch()
+#5 {main}
+[2026-10-23 19:20:17] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:20:17] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:20:17] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:20:17] session_regenerate_id(): Session ID cannot be regenerated when there is no active session @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:20:17] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:20:17] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:20:17] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:20:19] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:20:19] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:20:19] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:20:19] session_regenerate_id(): Session ID cannot be regenerated when there is no active session @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:20:19] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:20:19] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:20:19] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:22:38] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:22:38] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:22:38] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:25:33] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:25:33] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:25:33] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:25:33] session_regenerate_id(): Session ID cannot be regenerated when there is no active session @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:25:37] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:25:37] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:25:37] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:25:44] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:25:44] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:25:44] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:25:44] session_regenerate_id(): Session ID cannot be regenerated when there is no active session @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:25:46] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:25:46] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:25:46] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:17] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:18] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:18] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:18] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:28:19] session_name(): Session name cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:26
+[2026-10-23 19:28:19] session_set_cookie_params(): Session cookie parameters cannot be changed after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:28
+[2026-10-23 19:28:19] session_start(): Session cannot be started after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:35
+[2026-10-23 19:30:16] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:30:18] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:37:18] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:37:20] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:57:48] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 19:57:49] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 20:06:20] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 20:06:22] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 20:33:38] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 20:33:40] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 20:48:11] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-23 20:48:13] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:97
+[2026-10-27 06:52:22] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\CodesEasy\DevKit\services\nginx\html\vts\app\core\Auth.php:103
+[2026-10-27 06:52:23] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\CodesEasy\DevKit\services\nginx\html\vts\app\core\Auth.php:103
+[2026-10-27 08:17:08] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\CodesEasy\DevKit\services\nginx\html\vts\app\core\Auth.php:103
+[2026-10-27 08:17:09] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\CodesEasy\DevKit\services\nginx\html\vts\app\core\Auth.php:103
+[2026-10-27 14:36:18] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'Password123!')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 14:36:26] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'password123!')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 14:36:38] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'Password123!')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 18:28:34] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'Password123!')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 18:28:40] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'Password')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 18:28:46] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'password123')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 18:28:50] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'password123!')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 18:28:59] SQLSTATE[42S02]: Base table or view not found: 1932 Table 'vts_app.rate_limits' doesn't exist in engine @ C:\xampp\htdocs\vts\app\core\Database.php:54
+#0 C:\xampp\htdocs\vts\app\core\Database.php(54): PDO->prepare('SELECT * FROM r...')
+#1 C:\xampp\htdocs\vts\app\core\Database.php(107): Vts\Core\Database::run('SELECT * FROM r...', Array)
+#2 C:\xampp\htdocs\vts\app\core\RateLimit.php(20): Vts\Core\Database::fetch('SELECT * FROM r...', Array)
+#3 C:\xampp\htdocs\vts\app\core\Auth.php(51): Vts\Core\RateLimit::hit('login:::1')
+#4 C:\xampp\htdocs\vts\app\controllers\AuthController.php(32): Vts\Core\Auth::attempt('admin@vts.local', 'Password123')
+#5 C:\xampp\htdocs\vts\app\core\Router.php(73): Vts\Controllers\AuthController->login()
+#6 C:\xampp\htdocs\vts\public\index.php(28): Vts\Core\Router->dispatch()
+#7 {main}
+[2026-10-27 19:58:37] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:103
+[2026-10-27 19:58:38] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:103
+[2026-10-27 19:58:38] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-b7fe096a\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 19:58:38] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-b7fe096a\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 19:58:38] rmdir(C:\Users\MIRROR~1\AppData\Local\Temp\vts-env-48d58a31): Directory not empty @ C:\xampp\htdocs\vts\tests\HardeningTest.php:27
+[2026-10-27 20:08:49] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-74a16277\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:08:49] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-74a16277\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:08:49] rmdir(C:\Users\MIRROR~1\AppData\Local\Temp\vts-env-2d9d25d2): Directory not empty @ C:\xampp\htdocs\vts\tests\HardeningTest.php:27
+[2026-10-27 20:10:08] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:103
+[2026-10-27 20:10:18] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:103
+[2026-10-27 20:10:46] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-d964f658\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:10:46] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-d964f658\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:10:47] rmdir(C:\Users\MIRROR~1\AppData\Local\Temp\vts-env-8681bed7): Directory not empty @ C:\xampp\htdocs\vts\tests\HardeningTest.php:27
+[2026-10-27 20:20:36] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:103
+[2026-10-27 20:20:37] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:103
+[2026-10-27 20:20:37] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-f1b38069\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:20:37] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-f1b38069\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:20:37] rmdir(C:\Users\MIRROR~1\AppData\Local\Temp\vts-env-053d1259): Directory not empty @ C:\xampp\htdocs\vts\tests\HardeningTest.php:27
+[2026-10-27 20:31:33] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:34] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:40] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:40] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:41] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:42] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:42] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:43] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:31:43] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-79df0e34\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:31:43] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-79df0e34\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:31:43] rmdir(C:\Users\MIRROR~1\AppData\Local\Temp\vts-env-00cc1e81): Directory not empty @ C:\xampp\htdocs\vts\tests\HardeningTest.php:27
+[2026-10-27 20:37:17] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:18] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:23] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:24] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:24] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:25] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:26] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:27] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:27] session_regenerate_id(): Session ID cannot be regenerated after headers have already been sent @ C:\xampp\htdocs\vts\app\core\Auth.php:115
+[2026-10-27 20:37:27] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-97e7ca33\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:37:27] unlink(C:\Users\MIRROR~1\AppData\Local\Temp\vts-log-97e7ca33\app.log.2): No such file or directory @ C:\xampp\htdocs\vts\app\bootstrap.php:126
+[2026-10-27 20:37:28] rmdir(C:\Users\MIRROR~1\AppData\Local\Temp\vts-env-2c806ac8): Directory not empty @ C:\xampp\htdocs\vts\tests\HardeningTest.php:27
