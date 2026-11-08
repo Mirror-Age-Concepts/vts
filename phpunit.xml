@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- VTS — PHPUnit configuration. tests/bootstrap.php rebuilds vts_test (guarded). -->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/10.5/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         failOnRisky="true"
+         executionOrder="default"
+         displayDetailsOnTestsThatTriggerWarnings="true">
+    <php>
+        <!-- Tests echo before login flows run; suppress harness-only session
+             warnings (production header behavior is unaffected). -->
+        <ini name="error_reporting" value="30719"/>
+    </php>
+    <testsuites>
+        <testsuite name="VTS">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+</phpunit>

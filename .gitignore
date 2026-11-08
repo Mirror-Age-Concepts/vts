@@ -1,0 +1,35 @@
+# --- environment & secrets ---
+.env
+*.local
+
+# --- dependencies (regenerable) ---
+node_modules/
+/vendor/
+package-lock.json
+
+# --- runtime data ---
+storage/logs/*
+!storage/logs/.gitkeep
+public/uploads/*
+!public/uploads/.gitkeep
+!public/uploads/.htaccess
+
+# --- Expo/React Native shell status ---
+.expo/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# --- vendored package tarballs & temp artifacts ---
+*.tgz
+*.log
+.phpunit.result.cache
+
+# --- CMS/db artifacts (never in repo) ---
+*.ibd
+/database/backups/

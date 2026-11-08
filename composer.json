@@ -1,0 +1,13 @@
+{
+    "require-dev": {
+        "phpunit/phpunit": "^10.5.62"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "VtsTest\\": "tests/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true
+    }
+}
