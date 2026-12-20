@@ -19,6 +19,7 @@ use Vts\Controllers\EventController;
 use Vts\Controllers\FieldActivityController;
 use Vts\Controllers\FollowupController;
 use Vts\Controllers\GeographyController;
+use Vts\Controllers\InecStatsController;
 use Vts\Controllers\HomeController;
 use Vts\Controllers\ImportController;
 use Vts\Controllers\IncidentController;
@@ -95,6 +96,27 @@ $router->get('geography/import', GeographyController::class, 'showImport');
 $router->post('geography/import', GeographyController::class, 'importCsv');
 $router->get('geography/areas', GeographyController::class, 'areas');
 $router->post('geography/areas/save', GeographyController::class, 'saveArea');
+
+// INEC registered voter statistics (aggregate only; official sources required)
+$router->get('geography/inec-stats', InecStatsController::class, 'index');
+$router->post('geography/inec-sources/save', InecStatsController::class, 'storeSource');
+$router->post('geography/inec-sources/{id}/verify', InecStatsController::class, 'verifySource');
+$router->post('geography/inec/import/preview', InecStatsController::class, 'previewImport');
+$router->post('geography/inec/import/commit', InecStatsController::class, 'commitImport');
+$router->get('api/geography/inec/years', InecStatsController::class, 'apiYears');
+$router->get('api/geography/inec/sources', InecStatsController::class, 'apiSources');
+$router->get('api/geography/inec/summary', InecStatsController::class, 'apiSummary');
+$router->get('api/geography/inec/imports/{id}', InecStatsController::class, 'apiImportReport');
+$router->get('api/geography/stats/state/{id}', InecStatsController::class, 'apiState');
+$router->get('api/geography/stats/lga/{id}', InecStatsController::class, 'apiLga');
+$router->get('api/geography/stats/ward/{id}', InecStatsController::class, 'apiWard');
+$router->get('api/geography/stats/polling-unit/{id}', InecStatsController::class, 'apiPollingUnit');
+$router->get('api/geography/coverage/state/{id}', InecStatsController::class, 'apiCoverageState');
+$router->get('api/geography/coverage/lga/{id}', InecStatsController::class, 'apiCoverageLga');
+$router->get('api/geography/coverage/ward/{id}', InecStatsController::class, 'apiCoverageWard');
+$router->get('api/geography/coverage/polling-unit/{id}', InecStatsController::class, 'apiCoveragePollingUnit');
+$router->get('api/geography/polling-units/{id}', InecStatsController::class, 'apiPollingUnitDetail');
+$router->get('api/mobile/geography/bootstrap', InecStatsController::class, 'apiMobileBootstrap');
 
 // ---------------------------------------------------------------------------
 // CAMPAIGNS & ASPIRANTS

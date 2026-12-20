@@ -71,6 +71,11 @@ $lastCrumb = is_array($crumbs) ? count($crumbs) - 1 : -1;
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 20l-7-3V4l7 3 6-3 7 3v13l-7-3-6 3z"/><path d="M9 20V7M15 4v13"/></svg>
       Geography
     </a>
+
+    <a class="nav-link <?= $can('geography/inec-stats') ? 'active' : '' ?>" href="<?= e(url('geography/inec-stats')) ?>">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h16"/><path d="M7 16V9"/><path d="M12 16V5"/><path d="M17 16v-7"/></svg>
+      INEC Voter Stats
+    </a>
     <div class="nav-section">Field Operations</div>
     <a class="nav-link <?= $can('supporters') ? 'active' : '' ?>" href="<?= e(url('supporters')) ?>">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>

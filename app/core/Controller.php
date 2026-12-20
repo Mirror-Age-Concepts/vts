@@ -34,6 +34,12 @@ abstract class Controller
         Response::success($data, $message);
     }
 
+    /** Read-only JSON with private caching + ETag revalidation. */
+    protected function successCachedJson($data = [], int $ttl = 60, string $message = 'OK'): void
+    {
+        Response::jsonCached(['success' => true, 'message' => $message, 'data' => $data], $ttl);
+    }
+
     /** Audit helper shorthand. */
     protected function audit(string $action, string $module, string $entityType, ?int $entityId, ?string $details = null): void
     {

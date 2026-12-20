@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS polling_units (
     ward_id    INT UNSIGNED NOT NULL,
     name       VARCHAR(190) NOT NULL,
     code       VARCHAR(50)  NOT NULL UNIQUE,
+    registered_voters INT UNSIGNED NULL,
     latitude   DECIMAL(10,7) NULL,
     longitude  DECIMAL(10,7) NULL,
     created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,

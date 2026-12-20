@@ -15,7 +15,7 @@ use Vts\Core\Request;
  */
 class ImportController extends Controller
 {
-    private const TYPES = ['supporters', 'geography_lga', 'geography_ward', 'geography_pu', 'agents'];
+    private const TYPES = ['supporters', 'geography_lga', 'geography_ward', 'geography_pu', 'agents', 'inec_voter_stats'];
 
     public function index(): void
     {

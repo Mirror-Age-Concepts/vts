@@ -17,6 +17,27 @@ class Response
         exit;
     }
 
+    /**
+     * JSON with private client caching + ETag validation (read-only APIs).
+     * A matching If-None-Match returns 304 with no body.
+     */
+    public static function jsonCached($data, int $ttl = 60, ?string $etag = null): void
+    {
+        $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $etag = $etag ?: '"' . hash('sha256', (string) $json) . '"';
+        header('Cache-Control: private, max-age=' . max(0, $ttl));
+        header('ETag: ' . $etag);
+        $clientTag = trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''));
+        if ($clientTag !== '' && $clientTag === $etag) {
+            http_response_code(304);
+            exit;
+        }
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        echo $json;
+        exit;
+    }
+
     public static function error(string $message, int $status = 400, array $errors = []): void
     {
         self::json(['success' => false, 'message' => $message, 'errors' => $errors], $status);

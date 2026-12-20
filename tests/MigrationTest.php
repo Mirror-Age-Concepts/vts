@@ -68,6 +68,8 @@ final class MigrationTest extends TestCase
         );
         $this->assertContains('0001_repair_constituencies_state_mapping', $names);
         $this->assertContains('0002_fk_and_index_completion', $names);
+        $this->assertContains('0003_polling_unit_registered_voters', $names);
+        $this->assertContains('0004_inec_voter_statistics', $names);
 
         $batches = \Vts\Core\Database::fetchAll('SELECT DISTINCT batch FROM migrations');
         $this->assertNotEmpty($batches);
@@ -79,6 +81,23 @@ final class MigrationTest extends TestCase
               WHERE constraint_schema = DATABASE() AND constraint_name = 'fk_com_template'"
         );
         $this->assertSame(1, $fk);
+    }
+
+    public function testRegisteredVoterCountColumnIsNullable(): void
+    {
+        self::runMigrator();
+
+        $column = \Vts\Core\Database::fetch(
+            "SELECT column_type, is_nullable
+               FROM information_schema.columns
+              WHERE table_schema = DATABASE()
+                AND table_name = 'polling_units'
+                AND column_name = 'registered_voters'"
+        );
+
+        $this->assertNotNull($column);
+        $this->assertStringContainsString('unsigned', strtolower($column['column_type']));
+        $this->assertSame('YES', $column['is_nullable']);
     }
 
     public function testRunnerIsIdempotent(): void

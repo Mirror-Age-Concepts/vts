@@ -5,6 +5,14 @@ use Vts\Core\Csrf;
 
 $canEdit = Auth::hasRole('super_admin', 'campaign_director', 'data_manager');
 ?>
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+  <div class="small text-muted">INEC registered-voter figures are shown only when an official source has been imported and verified. Coverage means <strong>VTS record coverage vs official INEC registered voters</strong> — record coverage only, not turnout, support or participation. Missing data stays pending.</div>
+  <div class="d-flex gap-2 align-items-center">
+    <label class="small text-muted mb-0" for="inecYearSelect">Election year</label>
+    <select id="inecYearSelect" class="form-select form-select-sm" style="width:auto;min-width:110px"><option value="">No verified data</option></select>
+    <a class="btn btn-sm btn-outline-primary" href="<?= e(url('geography/inec-stats')) ?>">INEC Data Management</a>
+  </div>
+</div>
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="vts-card h-100">
@@ -16,13 +24,14 @@ $canEdit = Auth::hasRole('super_admin', 'campaign_director', 'data_manager');
       </div>
       <div class="table-responsive" style="max-height:70vh">
         <table class="table table-hover align-middle mb-0">
-          <thead><tr><th scope="col">State</th><th scope="col" class="text-center">LGAs</th><th scope="col" class="text-center">Contacts</th></tr></thead>
+          <thead><tr><th scope="col">State</th><th scope="col" class="text-center">LGAs</th><th scope="col" class="text-center" title="Active VTS supporter records (coverage only)">VTS Records</th><th scope="col" class="text-end" title="Official INEC registered voters — verified records only">INEC Reg. Voters</th></tr></thead>
           <tbody>
           <?php foreach ($states as $st): ?>
             <tr class="cursor-pointer geo-state" data-id="<?= (int)$st['id'] ?>" data-name="<?= e($st['name']) ?>">
               <td class="fw-semibold"><?= e($st['name']) ?> <small class="text-muted">(<?= e($st['code']) ?>)</small></td>
               <td class="text-center"><?= number_format($st['lga_count']) ?></td>
               <td class="text-center"><?= number_format($st['supporter_count']) ?></td>
+              <td class="text-end small inec-stat" data-scope="state" data-id="<?= (int)$st['id'] ?>"><span class="text-muted">Pending</span></td>
             </tr>
           <?php endforeach; ?>
           </tbody>
@@ -106,6 +115,32 @@ function addButton(label, type, parentField, parentValue) {
 var TITLES = { state: 'LGAs', lga: 'Wards', ward: 'Polling Units' };
 var ADD_BTN = { state: ['LGA', 'lga', 'state_id'], lga: ['Ward', 'ward', 'lga_id'], ward: ['Polling Unit', 'polling_unit', 'ward_id'] };
 
+function selectedYear() { var el=document.getElementById('inecYearSelect'); return el && el.value ? parseInt(el.value,10) : 0; }
+function fmtVoters(v){ return (v===null||v===undefined||v==='') ? '<span class="text-muted">Pending verification</span>' : Number(v).toLocaleString(); }
+function statBadge(status){ if(status==='verified') return '<span class="badge text-bg-success">Verified</span>'; if(status==='pending_verification') return '<span class="badge text-bg-warning">Pending</span>'; if(status==='no_data') return '<span class="badge text-bg-secondary">No data</span>'; return '<span class="badge text-bg-secondary">'+esc(status||'Pending')+'</span>'; }
+async function loadScopeStat(scope, id){
+  var y = selectedYear(); if(!y) return {status:'no_data', registered_voters:null};
+  var res = await vts.get(<?= json_encode(url('api/geography/stats')) ?> + '/' + (scope==='polling_unit'?'polling-unit':scope) + '/' + id + '?election_year=' + encodeURIComponent(y));
+  return res && res.data ? res.data : {status:'no_data', registered_voters:null};
+}
+async function loadStatsForCells(scope){
+  var cells = Array.prototype.slice.call(document.querySelectorAll('.inec-stat[data-scope="' + scope + '"]'));
+  if(!cells.length) return;
+  if(!selectedYear()){ cells.forEach(function(c){ c.innerHTML='<span class="text-muted">Pending</span>'; }); return; }
+  await Promise.all(cells.map(async function(cell){
+    try {
+      var d = await loadScopeStat(scope, cell.dataset.id);
+      var cov = d.coverage_percent;
+      var covHtml = (cov === null || cov === undefined)
+        ? '<div class="small text-muted">Coverage: pending</div>'
+        : '<div class="small text-muted" title="' + esc(d.coverage_label || '') + '">Coverage: ' + Number(cov).toFixed(1) + '% (VTS records)</div>';
+      cell.innerHTML = fmtVoters(d.registered_voters) + '<div>'+statBadge(d.status)+'</div>' + covHtml;
+    }
+    catch(e){ cell.innerHTML='<span class="text-muted">Pending</span>'; }
+  }));
+}
+function loadStateStats(){ return loadStatsForCells('state'); }
+
 function showLevel(entry) {
   document.getElementById('btnBack').classList.remove('d-none');
   var btn = ADD_BTN[entry.type];
@@ -129,18 +164,25 @@ function loadChildren(entry) {
 
   vts.get(url).then(function (res) {
     if (entry.type === 'ward') {
-      entry.html = table(['Name', 'Code'], res.data.map(function (p) {
-        return '<tr><td class="fw-semibold">' + esc(p.name) + '</td><td><code>' + esc(p.code) + '</code></td></tr>';
+      entry.html = table(['Name', 'Code', 'INEC Reg. Voters / VTS record coverage'], res.data.map(function (p) {
+        return '<tr><td class="fw-semibold">' + esc(p.name) + '</td><td><code>' + esc(p.code) + '</code></td>'
+          + '<td class="text-end small inec-stat" data-scope="polling_unit" data-id="' + p.id + '"><span class="text-muted">Pending</span></td></tr>';
       }));
     } else {
       var childType = entry.type === 'state' ? 'lga' : 'ward';
-      var header = entry.type === 'state' ? ['LGA'] : ['Ward'];
+      var header = entry.type === 'state'
+        ? ['LGA', 'INEC Reg. Voters / VTS record coverage']
+        : ['Ward', 'INEC Reg. Voters / VTS record coverage'];
       entry.html = table(header, res.data.map(function (x) {
-        return '<tr class="cursor-pointer geo-drill" data-type="' + childType + '" data-id="' + x.id + '" data-name="' + esc(x.name) + '"><td class="fw-semibold">' + esc(x.name) + '</td></tr>';
+        return '<tr class="cursor-pointer geo-drill" data-type="' + childType + '" data-id="' + x.id + '" data-name="' + esc(x.name) + '">'
+          + '<td class="fw-semibold">' + esc(x.name) + '</td>'
+          + '<td class="text-end small inec-stat" data-scope="' + childType + '" data-id="' + x.id + '"><span class="text-muted">Pending</span></td></tr>';
       }));
     }
     if (stack.length && stack[stack.length - 1] === entry) {
       panel(TITLES[entry.type] + ' — ' + entry.name, entry.html);
+      var statScope = entry.type === 'state' ? 'lga' : (entry.type === 'lga' ? 'ward' : 'polling_unit');
+      loadStatsForCells(statScope);
     }
   });
 }
@@ -201,4 +243,23 @@ document.getElementById('entryForm').addEventListener('submit', function (ev) {
     else { window.vtsToast('danger', res.message); }
   });
 });
+
+var yearSelect = document.getElementById('inecYearSelect');
+if (yearSelect) {
+  yearSelect.addEventListener('change', function(){
+    loadStateStats();
+    if (stack.length) {
+      var top = stack[stack.length - 1];
+      loadStatsForCells(top.type === 'state' ? 'lga' : (top.type === 'lga' ? 'ward' : 'polling_unit'));
+    }
+  });
+  vts.get(<?= json_encode(url('api/geography/inec/years')) ?>).then(function (res) {
+    var years = (res && res.data) || [];
+    yearSelect.innerHTML = years.length
+      ? '<option value="">Select election year</option>' + years.map(function(y){ return '<option value="' + y + '">' + y + '</option>'; }).join('')
+      : '<option value="">No verified data</option>';
+    if (years.length) { yearSelect.value = String(years[0]); }
+    loadStateStats();
+  }).catch(function(){ loadStateStats(); });
+}
 </script>

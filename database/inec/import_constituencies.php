@@ -117,8 +117,6 @@ foreach ($found as $type => $rows) {
 fwrite(STDOUT, "CSV rows scanned: {$totalRows}\n");
 fwrite(STDOUT, "New constituencies inserted: {$inserted}\n");
 fwrite(STDOUT, "  senatorial: " . count($found['senatorial']) . "\n");
-fwrite(STDOUT, " presidency: " . count($found['presidential']) . "\n");
-fwrite(STDOUT, " governor: " . count($found['governorship']) . "\n");
 fwrite(STDOUT, "  house_of_rep: " . count($found['house_of_rep']) . "\n");
 if ($unknownStates) {
     fwrite(STDERR, "Unknown states (skipped): " . implode(', ', array_keys($unknownStates)) . "\n");

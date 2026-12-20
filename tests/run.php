@@ -60,8 +60,8 @@ $tables = (int) \Vts\Core\Database::fetchColumn(
     'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = :s AND engine = :e',
     ['s' => VTS_TEST_DB, 'e' => 'InnoDB']
 );
-if ($tables !== 46) {
-    $problems[] = "schema: expected 46 InnoDB tables in " . VTS_TEST_DB . ", found $tables";
+if ($tables !== 49) {
+    $problems[] = "schema: expected 49 InnoDB tables in " . VTS_TEST_DB . ", found $tables";
 }
 
 if ($problems) {
@@ -69,5 +69,5 @@ if ($problems) {
     foreach ($problems as $p) { echo "  - $p\n"; }
     exit(1);
 }
-echo "SMOKE CHECKS OK — schema 46 tables, all routes/views/syntax valid\n";
+echo "SMOKE CHECKS OK — schema 49 tables, all routes/views/syntax valid\n";
 exit(0);

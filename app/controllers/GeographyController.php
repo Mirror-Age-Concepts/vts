@@ -36,14 +36,14 @@ class GeographyController extends Controller
     {
         $this->requireGeoRole();
         $rows = Database::fetchAll('SELECT id, name FROM lgas WHERE state_id = :s ORDER BY name', ['s' => (int)$state]);
-        $this->successJson($rows);
+        $this->successCachedJson($rows, 300);
     }
 
     public function wards(string $lga): void
     {
         $this->requireGeoRole();
         $rows = Database::fetchAll('SELECT id, name FROM wards WHERE lga_id = :l ORDER BY name', ['l' => (int)$lga]);
-        $this->successJson($rows);
+        $this->successCachedJson($rows, 300);
     }
 
     public function constituencies(string $state): void
@@ -59,13 +59,13 @@ class GeographyController extends Controller
     {
         $this->requireGeoRole();
         $rows = Database::fetchAll('SELECT id, name, code FROM polling_units WHERE ward_id = :w ORDER BY name', ['w' => (int)$ward]);
-        $this->successJson($rows);
+        $this->successCachedJson($rows, 300);
     }
 
     public function states(): void
     {
         $this->requireGeoRole();
-        $this->successJson(Database::fetchAll('SELECT id, name, code FROM states ORDER BY name'));
+        $this->successCachedJson(Database::fetchAll('SELECT id, name, code FROM states ORDER BY name'), 300);
     }
 
     // -----------------------------------------------------------------------
@@ -311,7 +311,7 @@ class GeographyController extends Controller
 
     private function requireGeoRole(): void
     {
-        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer');
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent');
     }
 
     private function requireGeoEdit(): void

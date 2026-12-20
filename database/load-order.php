@@ -51,4 +51,7 @@ return [
     '13_constituencies.sql',
     '15_constituencies_inec.sql',
     '16_parties_positions.sql',
+
+    // INEC registered voter statistics (aggregate-only, provenance + history)
+    '17_inec_voter_statistics.sql',
 ];
