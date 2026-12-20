@@ -48,6 +48,19 @@ class Response
         self::json(['success' => true, 'message' => $message, 'data' => $data], $status);
     }
 
+    /** Send a generated file (CSV/XLSX) as a private download. */
+    public static function download(string $content, string $filename, string $contentType): void
+    {
+        $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($filename)) ?: 'download';
+        header('Content-Type: ' . $contentType);
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . strlen($content));
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        echo $content;
+        exit;
+    }
+
     public static function redirect(string $path): void
     {
         header('Location: ' . url($path));

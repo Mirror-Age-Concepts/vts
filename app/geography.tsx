@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import vtsApi from '../src/api/vts';
+import vtsApi, { lastResponseWasStale } from '../src/api/vts';
 
 type Scope = 'state' | 'lga' | 'ward' | 'polling-unit';
 type Item = { id: number; name: string; code?: string };
@@ -27,6 +27,8 @@ export default function GeographyScreen() {
   const [level, setLevel] = useState<Level>({ scope: 'state', label: 'States', items: [] });
   const [selected, setSelected] = useState<Item | null>(null);
   const [stat, setStat] = useState<any>(null);
+  const [national, setNational] = useState<any>(null);
+  const [stale, setStale] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,10 +43,16 @@ export default function GeographyScreen() {
         setYears(list);
         setYear(list[0]);
         setLevel({ scope: 'state', label: 'States', items: boot.states || [] });
+        if (list[0]) {
+          try { setNational(await vtsApi.national(list[0])); } catch { setNational(null); }
+        }
       } catch (e: any) {
         if (active) setError(e?.message || 'Could not load VTS geography.');
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setStale(lastResponseWasStale());
+          setLoading(false);
+        }
       }
     })();
     return () => { active = false; };
@@ -60,8 +68,16 @@ export default function GeographyScreen() {
       setError(e?.message || 'Could not load INEC statistics.');
       setStat(null);
     } finally {
+      setStale(lastResponseWasStale());
       setBusy(false);
     }
+  }
+
+  async function selectYear(y: number) {
+    setYear(y);
+    setStat(null);
+    try { setNational(await vtsApi.national(y)); } catch { setNational(null); }
+    setStale(lastResponseWasStale());
   }
 
   async function openItem(item: Item) {
@@ -107,14 +123,28 @@ export default function GeographyScreen() {
         {years.map((y) => (
           <Pressable
             key={y}
-            onPress={() => { setYear(y); setStat(null); }}
+            onPress={() => { void selectYear(y); }}
             style={[styles.chip, year === y && styles.chipActive]}>
             <Text style={[styles.chipText, year === y && styles.chipTextActive]}>{y}</Text>
           </Pressable>
         ))}
       </ScrollView>
 
+      {stale ? <Text style={styles.warning}>Offline: showing cached verified data.</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>National total{year ? ` (${year})` : ''}</Text>
+        <Text style={styles.statValue}>
+          {national?.registered_voters === null || national?.registered_voters === undefined
+            ? 'Pending verification'
+            : Number(national.registered_voters).toLocaleString()}
+        </Text>
+        <Text style={styles.statLabel}>Status: {national?.status ?? 'no verified data'}</Text>
+        {national?.states_with_records !== null && national?.states_with_records !== undefined ? (
+          <Text style={styles.muted}>States with records: {national.states_with_records} / {national.states_expected}</Text>
+        ) : null}
+      </View>
 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>{selected ? `${selected.name} — INEC data` : 'Select a geography item'}</Text>
@@ -183,6 +213,7 @@ const styles = StyleSheet.create({
   statValue: { color: '#0f5132', fontSize: 20, fontWeight: '700', marginBottom: 4 },
   muted: { color: '#64748b', fontSize: 11 },
   error: { color: '#b42318', fontSize: 12, marginBottom: 8 },
+  warning: { color: '#8a5a00', backgroundColor: '#fff4d6', borderRadius: 8, padding: 8, fontSize: 12, marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   levelTitle: { fontSize: 15, fontWeight: '700', color: '#152238' },
   back: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: '#e4e9f0' },

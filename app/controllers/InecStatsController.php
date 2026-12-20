@@ -9,6 +9,7 @@ use Vts\Core\Controller;
 use Vts\Core\Database;
 use Vts\Core\Request;
 use Vts\Services\CsvService;
+use Vts\Services\InecSourceArchive;
 use Vts\Services\InecVoterStatsService;
 
 class InecStatsController extends Controller
@@ -28,12 +29,15 @@ class InecStatsController extends Controller
               WHERE i.type = 'inec_voter_stats'
               ORDER BY i.created_at DESC LIMIT 20");
         $years = InecVoterStatsService::electionYears();
+        $selectedYear = (int)Request::input('election_year', 0) ?: ($years[0] ?? (int)date('Y'));
         $this->render('geography/inec_stats', [
             'pageTitle' => 'INEC Voter Statistics',
             'pageSubtitle' => 'Official aggregate registered-voter data (provenance + verification required)',
             'sources' => $sources,
             'recentImports' => $recentImports,
             'years' => $years,
+            'selectedYear' => $selectedYear,
+            'dashboard' => InecVoterStatsService::dashboardSummary($selectedYear),
         ]);
     }
 
@@ -51,6 +55,8 @@ class InecStatsController extends Controller
         $notes = trim((string)Request::input('notes')) ?: null;
         if ($name === '') { $this->errorJson('Source name is required.'); }
         if ($year < 1999 || $year > 2100) { $this->errorJson('A valid election year is required.'); }
+        if ($url !== '' && !preg_match('#^https?://#i', $url)) { $this->errorJson('Source URL must be an absolute http(s) URL.'); }
+        if ($publicationDate !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $publicationDate)) { $this->errorJson('Publication date must use YYYY-MM-DD.'); }
         $id = Database::insert('inec_data_sources', [
             'source_name' => $name,
             'source_type' => $type,
@@ -76,7 +82,11 @@ class InecStatsController extends Controller
         $source = Database::fetch('SELECT * FROM inec_data_sources WHERE id=:id', ['id' => (int)$id]);
         if (!$source) { $this->errorJson('Source not found.', 404); }
         $status = (string)Request::input('verification_status', 'verified');
-        if (!in_array($status, InecVoterStatsService::STATUSES, true)) { $this->errorJson('Invalid verification status.'); }
+        if (!in_array($status, ['verified', 'rejected'], true)) { $this->errorJson('verification_status must be verified or rejected.'); }
+        if ($status === 'verified') {
+            $check = InecVoterStatsService::canVerifySource($source);
+            if (!$check['ok']) { $this->errorJson((string)$check['error'], 422); }
+        }
         Database::update('inec_data_sources', [
             'verification_status' => $status,
             'verified_by' => Auth::id(),
@@ -84,11 +94,14 @@ class InecStatsController extends Controller
             'notes' => trim((string)Request::input('notes')) ?: ($source['notes'] ?? null),
         ], 'id = :id', ['id' => (int)$id]);
         if ($status === 'verified') {
-            Database::run("UPDATE inec_voter_statistics SET verification_status='verified' WHERE source_id=:sid AND verification_status='pending'", ['sid' => (int)$id]);
+            // Explicit reviewer decision: promote the source's rows, including
+            // previously rejected ones the reviewer has now accepted.
+            Database::run("UPDATE inec_voter_statistics SET verification_status='verified' WHERE source_id=:sid AND verification_status <> 'verified'", ['sid' => (int)$id]);
         } elseif ($status === 'rejected') {
             Database::run("UPDATE inec_voter_statistics SET verification_status='rejected' WHERE source_id=:sid", ['sid' => (int)$id]);
         }
-        $this->audit('inec_source_verify', 'geography', 'inec_data_sources', (int)$id, "Source verification set to $status");
+        $mirrored = InecVoterStatsService::syncPollingUnitMirrorForSource((int)$id);
+        $this->audit('inec_source_verify', 'geography', 'inec_data_sources', (int)$id, "Source '{$source['source_name']}' verification set to $status; $mirrored polling-unit mirrors resynced");
         $this->flash('success', "Source marked as $status.");
         $this->redirect('geography/inec-stats');
     }
@@ -100,16 +113,23 @@ class InecStatsController extends Controller
         [$meta, $rows, $error] = $this->parseUpload();
         if ($error) { $this->errorJson($error); }
         $preview = self::buildPreview($rows, $meta);
+        $reconciliation = self::previewReconciliation($preview['rows'], $meta);
         // Store preview in session for commit (avoids re-upload ambiguity).
         if (session_status() !== PHP_SESSION_ACTIVE) { \Vts\Core\Auth::startSession(); }
         $_SESSION['vts_inec_import_preview'] = [
             'meta' => $meta,
             'rows' => $preview['rows'], // normalized rows with resolution
             'summary' => $preview['summary'],
+            'reconciliation' => $reconciliation,
             'created_at' => time(),
         ];
-        $this->audit('inec_import_preview', 'geography', 'imports', null, 'INEC stats import preview: ' . json_encode($preview['summary']));
-        $this->successJson(['summary' => $preview['summary'], 'rows' => array_slice($preview['rows'], 0, 200), 'truncated' => count($preview['rows']) > 200], 'Preview ready. Review before commit.');
+        $this->audit('inec_import_preview', 'geography', 'imports', null, 'INEC stats import preview: ' . json_encode($preview['summary']) . ' reconciliation=' . $reconciliation['status']);
+        $this->successJson([
+            'summary' => $preview['summary'],
+            'reconciliation' => $reconciliation,
+            'rows' => array_slice($preview['rows'], 0, 200),
+            'truncated' => count($preview['rows']) > 200,
+        ], 'Preview ready. Review before commit.');
     }
 
     public function commitImport(): void
@@ -123,6 +143,17 @@ class InecStatsController extends Controller
         }
         $meta = $preview['meta'];
         $rows = $preview['rows'];
+        if ($rows === []) { $this->errorJson('The reviewed preview contains no rows.', 422); }
+
+        $sourceId = (int)($meta['source_id'] ?? 0);
+        if ($sourceId > 0) {
+            $source = Database::fetch('SELECT id, verification_status FROM inec_data_sources WHERE id=:id', ['id' => $sourceId]);
+            if (!$source) { $this->errorJson('The selected INEC source no longer exists.', 422); }
+            if ($source['verification_status'] === 'rejected') {
+                $this->errorJson('The selected source is rejected. Register or correct an official source before importing.', 422);
+            }
+        }
+
         $campaign = $this->primaryCampaign();
         $campaignId = $campaign ? (int)$campaign['id'] : 1;
 
@@ -139,68 +170,86 @@ class InecStatsController extends Controller
         $summary = ['received' => count($rows), 'matched' => 0, 'imported' => 0, 'duplicates' => 0, 'invalid' => 0, 'unmatched' => 0, 'missing' => 0, 'exceptions' => 0];
         $errors = [];
 
-        Database::transaction(function () use ($rows, &$meta, $importId, &$summary, &$errors) {
-            // Preserve provenance even when the admin supplied source details
-            // manually instead of registering a source first.
-            if (empty($meta['source_id']) && !empty($meta['source_name'])) {
-                $meta['source_id'] = (int) Database::insert('inec_data_sources', [
-                    'source_name' => $meta['source_name'],
-                    'source_type' => 'inec_publication',
-                    'source_url' => $meta['source_url'] ?? null,
-                    'publisher' => 'Independent National Electoral Commission (INEC)',
-                    'election_year' => (int) $meta['election_year'],
-                    'publication_date' => $meta['publication_date'] ?? null,
-                    'verification_status' => 'pending',
-                    'created_by' => Auth::id(),
-                ]);
-            }
-            foreach ($rows as $i => $row) {
-                $rowNo = $i + 2;
-                $status = $row['_status'] ?? 'invalid';
-                $reason = $row['_reason'] ?? null;
-                $snapshot = $row['_snapshot'] ?? $row;
-                try {
-                    if ($status === 'invalid') { $summary['invalid']++; $summary['exceptions']++; $this->recordRow($importId, $rowNo, 'failed', $reason, $snapshot); continue; }
-                    if ($status === 'unmatched') { $summary['unmatched']++; $summary['exceptions']++; $this->recordRow($importId, $rowNo, 'failed', $reason, $snapshot); continue; }
-                    if ($status === 'duplicate') { $summary['duplicates']++; $summary['matched']++; $this->recordRow($importId, $rowNo, 'duplicate', $reason, $snapshot); continue; }
-                    // matched / missing
-                    $summary['matched']++;
-                    if ($status === 'missing') { $summary['missing']++; }
-                    $statId = InecVoterStatsService::recordStat([
-                        'geo_level' => $row['geo_level'],
-                        'state_id' => $row['state_id'] ?: null,
-                        'lga_id' => $row['lga_id'] ?: null,
-                        'ward_id' => $row['ward_id'] ?: null,
-                        'polling_unit_id' => $row['polling_unit_id'] ?: null,
-                        'election_year' => (int)$row['election_year'],
-                        'registered_voters' => $row['registered_voters'],
-                        'source_id' => $meta['source_id'] ?: null,
-                        'import_id' => $importId,
-                        'import_record_id' => null,
-                        'verification_status' => $meta['verification_status'] ?? 'pending',
-                        'is_official' => 1,
-                        'is_current' => 1,
-                        'superseded_by_id' => null,
-                        'superseded_at' => null,
-                        'source_document' => $meta['source_name'] ?? null,
+        try {
+            Database::transaction(function () use ($rows, &$meta, $importId, &$summary, &$errors) {
+                // Preserve provenance even when the admin supplied source details
+                // manually instead of registering a source first.
+                if (empty($meta['source_id']) && !empty($meta['source_name'])) {
+                    $meta['source_id'] = (int) Database::insert('inec_data_sources', [
+                        'source_name' => $meta['source_name'],
+                        'source_type' => 'inec_publication',
                         'source_url' => $meta['source_url'] ?? null,
-                        'publication_date' => $meta['publication_date'] ?: null,
-                        'notes' => $row['_notes'] ?? null,
+                        'publisher' => 'Independent National Electoral Commission (INEC)',
+                        'election_year' => (int) $meta['election_year'],
+                        'publication_date' => $meta['publication_date'] ?? null,
+                        'checksum_sha256' => $meta['archive']['sha256'] ?? null,
+                        'verification_status' => 'pending',
                         'created_by' => Auth::id(),
                     ]);
-                    if (!empty($row['_mapping'])) {
-                        InecVoterStatsService::recordMapping($row['_mapping']);
-                    }
-                    // update import_record with entity reference
-                    $this->recordRow($importId, $rowNo, 'success', $status === 'missing' ? 'Imported as missing/pending (no registered_voter value).' : null, $snapshot + ['stat_id' => $statId]);
-                    $summary['imported']++;
-                } catch (\Throwable $e) {
-                    $summary['exceptions']++;
-                    $errors[] = "Row $rowNo: " . $e->getMessage();
-                    $this->recordRow($importId, $rowNo, 'failed', $e->getMessage(), $snapshot);
                 }
-            }
-        });
+                foreach ($rows as $i => $row) {
+                    $rowNo = $i + 2;
+                    $status = $row['_status'] ?? 'invalid';
+                    $reason = $row['_reason'] ?? null;
+                    $snapshot = $row['_snapshot'] ?? $row;
+                    try {
+                        if ($status === 'invalid') { $summary['invalid']++; $summary['exceptions']++; $this->recordRow($importId, $rowNo, 'failed', $reason, $snapshot); continue; }
+                        if ($status === 'unmatched') { $summary['unmatched']++; $summary['exceptions']++; $this->recordRow($importId, $rowNo, 'failed', $reason, $snapshot); continue; }
+                        if ($status === 'duplicate') { $summary['duplicates']++; $summary['matched']++; $this->recordRow($importId, $rowNo, 'duplicate', $reason, $snapshot); continue; }
+                        // matched / missing
+                        $summary['matched']++;
+                        if ($status === 'missing') { $summary['missing']++; }
+                        $statId = InecVoterStatsService::recordStat([
+                            'geo_level' => $row['geo_level'],
+                            'state_id' => $row['state_id'] ?: null,
+                            'lga_id' => $row['lga_id'] ?: null,
+                            'ward_id' => $row['ward_id'] ?: null,
+                            'polling_unit_id' => $row['polling_unit_id'] ?: null,
+                            'election_year' => (int)$row['election_year'],
+                            'registered_voters' => $row['registered_voters'],
+                            'source_id' => $meta['source_id'] ?: null,
+                            'import_id' => $importId,
+                            'import_record_id' => null,
+                            // Import never verifies. A reviewer must verify the
+                            // source/rows explicitly after reviewing provenance.
+                            'verification_status' => 'pending',
+                            'is_official' => 1,
+                            'is_current' => 1,
+                            'superseded_by_id' => null,
+                            'superseded_at' => null,
+                            'source_document' => $meta['source_name'] ?? null,
+                            'source_url' => $meta['source_url'] ?? null,
+                            'publication_date' => $meta['publication_date'] ?: null,
+                            'notes' => $row['_notes'] ?? null,
+                            'created_by' => Auth::id(),
+                        ]);
+                        if (!empty($row['_mapping'])) {
+                            InecVoterStatsService::recordMapping($row['_mapping']);
+                        }
+                        // Link the statistics row to its exact import record
+                        // (row number + snapshot) for end-to-end traceability.
+                        $recordId = $this->recordRow($importId, $rowNo, 'success', $status === 'missing' ? 'Imported as missing/pending (no registered_voter value).' : null, $snapshot + ['stat_id' => $statId]);
+                        Database::update('inec_voter_statistics', ['import_record_id' => $recordId], 'id = :id', ['id' => $statId]);
+                        $summary['imported']++;
+                    } catch (\Throwable $e) {
+                        $summary['exceptions']++;
+                        $errors[] = "Row $rowNo: " . $e->getMessage();
+                        $this->recordRow($importId, $rowNo, 'failed', $e->getMessage(), $snapshot);
+                    }
+                }
+
+                if (!empty($meta['source_id']) && !empty($meta['archive'])) {
+                    $this->attachArchiveToSource((int)$meta['source_id'], $meta['archive']);
+                }
+            });
+        } catch (\Throwable $e) {
+            Database::update('imports', [
+                'status' => 'failed',
+                'error_log' => $e->getMessage(),
+                'completed_at' => now_sql(),
+            ], 'id = :id', ['id' => $importId]);
+            $this->errorJson('Import failed and was rolled back: ' . $e->getMessage(), 500);
+        }
 
         Database::update('imports', [
             'successful' => $summary['imported'],
@@ -211,12 +260,23 @@ class InecStatsController extends Controller
             'completed_at' => now_sql(),
         ], 'id = :id', ['id' => $importId]);
 
+        $reconciliation = InecVoterStatsService::reconciliation((int)$meta['election_year']);
+
         unset($_SESSION['vts_inec_import_preview']);
-        $this->audit('inec_import_commit', 'geography', 'imports', $importId, 'INEC stats import committed: ' . json_encode($summary));
-        $this->successJson(['import_id' => $importId, 'summary' => $summary], 'INEC voter statistics import completed.');
+        $this->audit('inec_import_commit', 'geography', 'imports', $importId, 'INEC stats import committed: ' . json_encode($summary) . ' reconciliation=' . $reconciliation['status']);
+        $this->successJson([
+            'import_id' => $importId,
+            'summary' => $summary,
+            'reconciliation' => [
+                'status' => $reconciliation['status'],
+                'national_polling_unit_rollup' => $reconciliation['national_polling_unit_rollup'],
+                'conflicts' => $reconciliation['conflicts'],
+            ],
+        ], 'INEC voter statistics import completed (rows pending verification).');
     }
 
     // ------------------------------------------------------------------ API
+    public function apiNational(): void { $this->apiScope('national', 0); }
     public function apiState(string $id): void { $this->apiScope('state', (int)$id); }
     public function apiLga(string $id): void { $this->apiScope('lga', (int)$id); }
     public function apiWard(string $id): void { $this->apiScope('ward', (int)$id); }
@@ -225,11 +285,7 @@ class InecStatsController extends Controller
     private function apiScope(string $scope, int $id): void
     {
         Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
-        $year = (int)Request::input('election_year', 0);
-        if ($year <= 0) {
-            $years = InecVoterStatsService::electionYears();
-            $year = $years[0] ?? (int)date('Y');
-        }
+        $year = $this->selectedYear();
         $agg = InecVoterStatsService::aggregateForScope($scope, $id, $year);
         $source = InecVoterStatsService::latestSourceForScope($scope, $id, $year);
         $coverage = InecVoterStatsService::coverageForScope($scope, $id, $year);
@@ -241,6 +297,10 @@ class InecStatsController extends Controller
             'election_year' => $year,
             'registered_voters' => $agg['registered_voters'],
             'status' => $agg['status'],
+            'basis' => $agg['basis'],
+            'level_record' => $agg['level_record'] ?? null,
+            'states_with_records' => $agg['states_with_records'] ?? null,
+            'states_expected' => $agg['states_expected'] ?? null,
             'verification_status' => $agg['status'] === 'verified' ? 'verified' : 'pending_or_missing',
             'total_polling_units' => $agg['total_polling_units'],
             'verified_records' => $agg['verified_records'],
@@ -257,6 +317,90 @@ class InecStatsController extends Controller
         ], 60);
     }
 
+    /** National reconciliation summary (verified records only). */
+    public function apiReconciliation(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $year = $this->selectedYear();
+        $benchmark = (int)Request::input('benchmark', 0);
+        $this->successCachedJson(
+            InecVoterStatsService::reconciliation($year, $benchmark > 0 ? $benchmark : null),
+            60
+        );
+    }
+
+    /** CSV/XLSX export of verified current INEC records. */
+    public function apiExport(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $year = $this->selectedYear();
+        $format = strtolower(trim((string)Request::input('format', 'csv')));
+        if (!in_array($format, ['csv', 'xlsx'], true)) {
+            $this->errorJson('format must be csv or xlsx.');
+        }
+
+        $where = ["ivs.election_year = :y", 'ivs.is_current = 1', "ivs.verification_status = 'verified'"];
+        $params = ['y' => $year];
+        foreach (['state_id', 'lga_id', 'ward_id', 'polling_unit_id'] as $filter) {
+            $value = (int)Request::input($filter, 0);
+            if ($value > 0) {
+                $where[] = "ivs.$filter = :$filter";
+                $params[$filter] = $value;
+            }
+        }
+
+        $rows = Database::fetchAll(
+            "SELECT ivs.geo_level, s.name AS state_name, s.code AS state_code,
+                    l.name AS lga_name, l.code AS lga_code,
+                    w.name AS ward_name, w.code AS ward_code,
+                    pu.name AS polling_unit_name, pu.code AS polling_unit_code,
+                    ivs.election_year, ivs.registered_voters,
+                    src.source_name, src.source_url, src.source_ref,
+                    ivs.verification_status, ivs.publication_date
+               FROM inec_voter_statistics ivs
+               LEFT JOIN states s ON s.id = ivs.state_id
+               LEFT JOIN lgas l ON l.id = ivs.lga_id
+               LEFT JOIN wards w ON w.id = ivs.ward_id
+               LEFT JOIN polling_units pu ON pu.id = ivs.polling_unit_id
+               LEFT JOIN inec_data_sources src ON src.id = ivs.source_id
+              WHERE " . implode(' AND ', $where) . "
+              ORDER BY s.name, l.name, w.name, pu.name, ivs.id",
+            $params
+        );
+        if (!$rows) {
+            $this->errorJson('No verified INEC records match these filters.', 404);
+        }
+
+        $headers = ['geo_level', 'state_name', 'state_code', 'lga_name', 'lga_code', 'ward_name', 'ward_code', 'polling_unit_name', 'polling_unit_code', 'election_year', 'registered_voters', 'source_name', 'source_url', 'source_ref', 'verification_status', 'publication_date'];
+        try {
+            $content = $format === 'xlsx' ? CsvService::toXlsx($rows, $headers) : CsvService::toCsv($rows, $headers);
+        } catch (\Throwable $e) {
+            $this->errorJson('Export failed: ' . $e->getMessage(), 500);
+        }
+        $filename = 'inec-registered-voters-' . $year . '-' . date('Ymd-His') . '.' . $format;
+        $this->audit('inec_export', 'geography', 'inec_voter_statistics', null, 'Exported ' . count($rows) . " verified INEC rows as $format for $year");
+        \Vts\Core\Response::download(
+            $content,
+            $filename,
+            $format === 'xlsx'
+                ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                : 'text/csv; charset=utf-8'
+        );
+    }
+
+    /** Roll back one completed import, restoring the rows it superseded. */
+    public function rollbackImport(string $id): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager');
+        try {
+            $result = InecVoterStatsService::rollbackImport((int)$id, (int)Auth::id());
+        } catch (\Throwable $e) {
+            $this->errorJson($e->getMessage(), 422);
+        }
+        $this->flash('success', 'INEC import #' . (int)$id . ' rolled back (' . $result['removed'] . ' rows removed).');
+        $this->redirect('geography/inec-stats');
+    }
+
     public function apiCoverageState(string $id): void { $this->apiCoverage('state', (int)$id); }
     public function apiCoverageLga(string $id): void { $this->apiCoverage('lga', (int)$id); }
     public function apiCoverageWard(string $id): void { $this->apiCoverage('ward', (int)$id); }
@@ -265,11 +409,7 @@ class InecStatsController extends Controller
     private function apiCoverage(string $scope, int $id): void
     {
         Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
-        $year = (int) Request::input('election_year', 0);
-        if ($year <= 0) {
-            $years = InecVoterStatsService::electionYears();
-            $year = $years[0] ?? (int) date('Y');
-        }
+        $year = $this->selectedYear();
         $coverage = InecVoterStatsService::coverageForScope($scope, $id, $year);
         $this->successCachedJson([
             'scope' => $scope,
@@ -282,7 +422,7 @@ class InecStatsController extends Controller
     public function apiPollingUnitDetail(string $id): void
     {
         Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
-        $year = (int)Request::input('election_year', 0);
+        $year = (int)Request::input('election_year', 0) ?: $this->selectedYear();
         $pu = Database::fetch('SELECT pu.*, w.name AS ward_name, w.id AS ward_id, l.name AS lga_name, l.id AS lga_id, s.name AS state_name, s.id AS state_id
                                  FROM polling_units pu JOIN wards w ON w.id=pu.ward_id JOIN lgas l ON l.id=w.lga_id JOIN states s ON s.id=l.state_id
                                 WHERE pu.id=:id LIMIT 1', ['id' => (int)$id]);
@@ -290,13 +430,22 @@ class InecStatsController extends Controller
         $params = ['pu' => (int)$id];
         $yearSql = '';
         if ($year > 0) { $yearSql = ' AND ivs.election_year = :y'; $params['y'] = $year; }
+        // Reviewers/auditors see full provenance history; field roles see only
+        // verified current records so nothing unverified is exposed as official.
+        $canReview = Auth::hasRole('super_admin', 'campaign_director', 'data_manager', 'auditor');
+        $visibilitySql = $canReview ? '' : " AND ivs.verification_status = 'verified' AND ivs.is_current = 1";
         $stats = Database::fetchAll(
             "SELECT ivs.*, src.source_name, src.source_url, src.source_ref, src.publisher, src.publication_date AS source_publication_date
                FROM inec_voter_statistics ivs
                LEFT JOIN inec_data_sources src ON src.id = ivs.source_id
-              WHERE ivs.polling_unit_id = :pu AND ivs.geo_level='polling_unit' $yearSql
+              WHERE ivs.polling_unit_id = :pu AND ivs.geo_level='polling_unit' $yearSql $visibilitySql
               ORDER BY ivs.election_year DESC, ivs.is_current DESC, ivs.id DESC", $params);
-        $this->successCachedJson(['polling_unit' => $pu, 'statistics' => $stats, 'election_year' => $year ?: null], 60);
+        $this->successCachedJson([
+            'polling_unit' => $pu,
+            'statistics' => $stats,
+            'election_year' => $year ?: null,
+            'history_visible' => $canReview,
+        ], 60);
     }
 
     public function apiSources(): void
@@ -325,17 +474,22 @@ class InecStatsController extends Controller
         ], 300);
     }
 
-    /** Source/record summary used by the implementation report and admins. */
+    /** Dashboard/source summary used by the UI and implementation reports. */
     public function apiSummary(): void
     {
-        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'auditor');
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'auditor', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent');
+        $year = $this->selectedYear();
         $this->successCachedJson([
+            'election_year' => $year,
+            'dashboard' => InecVoterStatsService::dashboardSummary($year),
             'sources' => InecVoterStatsService::sourceSummary(),
             'years' => InecVoterStatsService::electionYears(),
-            'imports' => Database::fetchAll(
-                "SELECT id, source_file, data_source, total_records, successful, failed, duplicates, status, created_at
-                   FROM imports WHERE type = 'inec_voter_stats' ORDER BY id DESC LIMIT 50"
-            ),
+            'imports' => Auth::hasRole('super_admin', 'campaign_director', 'data_manager', 'auditor')
+                ? Database::fetchAll(
+                    "SELECT id, source_file, data_source, total_records, successful, failed, duplicates, status, created_at
+                       FROM imports WHERE type = 'inec_voter_stats' ORDER BY id DESC LIMIT 50"
+                )
+                : [],
         ], 60);
     }
 
@@ -386,6 +540,7 @@ class InecStatsController extends Controller
             'geo_level' => $level,
             'verification_status' => $source['verification_status'] ?? 'pending',
             'source_file' => $file['name'] ?? null,
+            'archive' => null,
         ];
         if (!in_array($level, InecVoterStatsService::LEVELS, true)) { return [$meta, [], 'Invalid geo_level. Use polling_unit, ward, lga, or state.']; }
         if ($electionYear < 1999 || $electionYear > 2100) { return [$meta, [], 'A valid election_year is required (or select a source with an election year).']; }
@@ -393,24 +548,48 @@ class InecStatsController extends Controller
         // JSON payload (structured) support
         $jsonPayload = trim((string)Request::input('json_payload', ''));
         if ($jsonPayload !== '') {
-            $decoded = json_decode($jsonPayload, true);
-            if (!is_array($decoded)) { return [$meta, [], 'Invalid JSON payload.']; }
-            $rows = isset($decoded['rows']) && is_array($decoded['rows']) ? $decoded['rows'] : $decoded;
-            if (!is_array($rows)) { return [$meta, [], 'JSON payload must be an array of rows or {"rows":[...]}.']; }
-            return [$meta, array_values($rows), null];
+            try {
+                $meta['archive'] = InecSourceArchive::store(
+                    $jsonPayload,
+                    'inec-payload-' . date('Ymd-His') . '.json',
+                    ['format' => 'json', 'election_year' => $electionYear, 'geo_level' => $level, 'submitted_via' => 'json_payload']
+                );
+                $meta['checksum_sha256'] = $meta['archive']['sha256'];
+                $rows = CsvService::parseJson($jsonPayload);
+            } catch (\Throwable $e) {
+                return [$meta, [], 'Invalid JSON payload: ' . $e->getMessage()];
+            }
+            return [$meta, $rows, null];
         }
 
         if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            return [$meta, [], 'Please upload a CSV/JSON file (or paste JSON payload).'];
+            return [$meta, [], 'Please upload a CSV/XLSX/JSON file (or paste JSON payload).'];
         }
         $name = (string)($file['name'] ?? '');
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         $content = (string)file_get_contents($file['tmp_name']);
+        if ($content === '') {
+            return [$meta, [], 'The uploaded file is empty.'];
+        }
+        // Preserve the original bytes before any parsing/transformation.
+        try {
+            $meta['archive'] = InecSourceArchive::store($content, $name, [
+                'format' => $ext,
+                'election_year' => $electionYear,
+                'geo_level' => $level,
+                'submitted_via' => 'upload',
+            ]);
+            $meta['checksum_sha256'] = $meta['archive']['sha256'];
+        } catch (\Throwable $e) {
+            return [$meta, [], 'Could not archive the source file: ' . $e->getMessage()];
+        }
         if ($ext === 'json') {
-            $decoded = json_decode($content, true);
-            if (!is_array($decoded)) { return [$meta, [], 'Invalid JSON file.']; }
-            $rows = isset($decoded['rows']) && is_array($decoded['rows']) ? $decoded['rows'] : $decoded;
-            return [$meta, array_values(is_array($rows) ? $rows : []), null];
+            try {
+                $rows = CsvService::parseJson($content);
+            } catch (\Throwable $e) {
+                return [$meta, [], 'Invalid JSON file: ' . $e->getMessage()];
+            }
+            return [$meta, $rows, null];
         }
         if ($ext === 'xlsx') {
             try {
@@ -465,7 +644,7 @@ class InecStatsController extends Controller
             }
             $entry['state_id'] = $geo['state_id']; $entry['lga_id']=$geo['lga_id']; $entry['ward_id']=$geo['ward_id']; $entry['polling_unit_id']=$geo['polling_unit_id'];
 
-            $officialCode = trim((string) ($row['source_identifier'] ?? $row['official_id'] ?? $row['official_code'] ?? $row['inec_code'] ?? ''));
+            $officialCode = trim((string) ($row['polling_unit_code'] ?? $row['pu_code'] ?? $row['source_identifier'] ?? $row['official_id'] ?? $row['official_code'] ?? $row['inec_code'] ?? ''));
             if ($officialCode !== '' || !empty($row['mapping_status'])) {
                 $mapping = [
                     'geo_level' => $level,
@@ -496,8 +675,12 @@ class InecStatsController extends Controller
             $seen[$dedupeKey] = true;
 
             $existing = InecVoterStatsService::findCurrent($year, $level, $entry);
-            if ($existing && (string)($existing['registered_voters'] ?? '') === (string)($entry['registered_voters'] ?? '') && (int)($existing['source_id'] ?? 0) === (int)($meta['source_id'] ?? 0)) {
-                $entry['_status']='duplicate'; $entry['_reason']='Identical current record already exists (no change).';
+            if ($existing && (string)($existing['registered_voters'] ?? '') === (string)($entry['registered_voters'] ?? '')) {
+                $sameSource = (int)($existing['source_id'] ?? 0) === (int)($meta['source_id'] ?? 0);
+                $entry['_status']='duplicate';
+                $entry['_reason']=$sameSource
+                    ? 'Identical current record already exists (no change).'
+                    : 'Identical current value already exists from another source (no change).';
                 $summary['duplicates']++; $summary['matched']++; $normalized[]=$entry; continue;
             }
 
@@ -512,9 +695,9 @@ class InecStatsController extends Controller
         return ['summary' => $summary, 'rows' => $normalized];
     }
 
-    private function recordRow(int $importId, int $rowNumber, string $status, ?string $reason, array $snapshot): void
+    private function recordRow(int $importId, int $rowNumber, string $status, ?string $reason, array $snapshot): int
     {
-        Database::insert('import_records', [
+        return Database::insert('import_records', [
             'import_id' => $importId,
             'row_number' => $rowNumber,
             'status' => $status,
@@ -523,9 +706,123 @@ class InecStatsController extends Controller
         ]);
     }
 
+    private function selectedYear(): int
+    {
+        $year = (int)Request::input('election_year', 0);
+        if ($year > 0) { return $year; }
+        $years = InecVoterStatsService::electionYears();
+        return $years[0] ?? (int)date('Y');
+    }
+
+    /**
+     * Compare previewed values per state with already-verified state totals.
+     * This is advisory only: it never changes the incoming figures.
+     */
+    public static function previewReconciliation(array $rows, array $meta): array
+    {
+        $year = (int)($meta['election_year'] ?? 0);
+        $byState = [];
+        $counts = ['rows' => 0, 'with_value' => 0, 'missing_value' => 0, 'without_state' => 0];
+        foreach ($rows as $row) {
+            $status = $row['_status'] ?? 'invalid';
+            if (!in_array($status, ['matched', 'missing'], true)) { continue; }
+            $counts['rows']++;
+            if (empty($row['state_id'])) { $counts['without_state']++; continue; }
+            if ($row['registered_voters'] === null) { $counts['missing_value']++; continue; }
+            $counts['with_value']++;
+            $sid = (int)$row['state_id'];
+            $byState[$sid] = ($byState[$sid] ?? 0) + (int)$row['registered_voters'];
+        }
+
+        $published = [];
+        if ($year > 0) {
+            foreach (Database::fetchAll(
+                "SELECT state_id, registered_voters FROM inec_voter_statistics
+                  WHERE geo_level='state' AND election_year=:y AND is_current=1
+                    AND verification_status='verified' AND registered_voters IS NOT NULL",
+                ['y' => $year]
+            ) ?: [] as $record) {
+                if ($record['state_id'] !== null) {
+                    $published[(int)$record['state_id']] = (int)$record['registered_voters'];
+                }
+            }
+        }
+
+        $conflicts = [];
+        foreach ($byState as $sid => $sum) {
+            if (array_key_exists($sid, $published) && $published[$sid] !== $sum) {
+                $conflicts[] = [
+                    'state_id' => $sid,
+                    'state' => (string)(Database::fetchColumn('SELECT name FROM states WHERE id=:id', ['id' => $sid]) ?: $sid),
+                    'published_state_total' => $published[$sid],
+                    'preview_total' => $sum,
+                    'difference' => $published[$sid] - $sum,
+                ];
+            }
+        }
+
+        $covered = count(array_intersect_key($byState, $published));
+        if ($counts['rows'] === 0) {
+            $status = 'no_rows';
+        } elseif ($conflicts !== []) {
+            $status = 'conflict';
+        } elseif ($byState === []) {
+            $status = 'no_comparable_values';
+        } elseif ($covered === count($byState)) {
+            $status = 'consistent';
+        } else {
+            $status = 'partial';
+        }
+
+        return [
+            'status' => $status,
+            'election_year' => $year ?: null,
+            'preview_state_total' => $byState !== [] ? array_sum($byState) : null,
+            'states_with_preview_values' => count($byState),
+            'states_with_published_totals' => count($published),
+            'conflicts' => $conflicts,
+            'counts' => $counts,
+            'note' => 'Advisory comparison only; incoming figures are never adjusted to match published totals.',
+        ];
+    }
+
+    /** Attach archiving/provenance metadata to an existing source row. */
+    private function attachArchiveToSource(int $sourceId, array $archive): void
+    {
+        $row = Database::fetch('SELECT metadata_json, checksum_sha256, retrieved_at FROM inec_data_sources WHERE id=:id', ['id' => $sourceId]);
+        if (!$row) { return; }
+        $metadata = json_decode((string)($row['metadata_json'] ?? ''), true);
+        if (!is_array($metadata)) { $metadata = []; }
+
+        $archives = [];
+        foreach (is_array($metadata['archives'] ?? null) ? $metadata['archives'] : [] as $entry) {
+            if (is_array($entry) && !empty($entry['sha256'])) {
+                $archives[(string)$entry['sha256']] = $entry;
+            }
+        }
+        $archives[(string)$archive['sha256']] = [
+            'sha256' => $archive['sha256'],
+            'original_filename' => $archive['original_filename'],
+            'stored_path' => $archive['stored_path'],
+            'sidecar_path' => $archive['sidecar_path'] ?? null,
+            'size' => $archive['size'],
+            'archived_at' => $archive['archived_at'],
+            'format' => $archive['format'] ?? null,
+            'geo_level' => $archive['geo_level'] ?? null,
+        ];
+        $metadata['archives'] = array_values($archives);
+
+        Database::update('inec_data_sources', [
+            'metadata_json' => json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'checksum_sha256' => $row['checksum_sha256'] ?: $archive['sha256'],
+            'retrieved_at' => $row['retrieved_at'] ?: date('Y-m-d H:i:s'),
+        ], 'id=:id', ['id' => $sourceId]);
+    }
+
     private function scopeName(string $scope, int $id): ?string
     {
         return match ($scope) {
+            'national' => 'Nigeria',
             'state' => Database::fetchColumn('SELECT name FROM states WHERE id=:id', ['id'=>$id]),
             'lga' => Database::fetchColumn('SELECT name FROM lgas WHERE id=:id', ['id'=>$id]),
             'ward' => Database::fetchColumn('SELECT name FROM wards WHERE id=:id', ['id'=>$id]),

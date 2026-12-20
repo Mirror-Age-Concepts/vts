@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Stack:** Existing PHP 8 / MySQL MVC (no Node/Express rewrite)  
-**Status:** Implemented, validated in the guarded test database, and migrated to the live `vts_app` schema after backup.
+**Status:** Implemented, validated in the guarded test database, and migrated to the live `vts_app` schema after backup. VTS-INEC.2 adds national reconciliation, exports, source archiving and import rollback; official 2023 data remains **blocked**.
 
 ## 1. Objective
 
@@ -29,38 +29,52 @@ personal data is stored.
 
 - `app/services/InecVoterStatsService.php`: parsing, official-code/hierarchy resolution,
   mapping fallback for rename/split/merge, rollback-safe history, verified-only aggregation,
-  coverage, source summaries and election-year helpers.
-- `app/services/CsvService.php`: XLSX support (first sheet, shared/inline strings, cached
-  formula values; 20 MB / 10,000 row caps) plus CSV/JSON; legacy `.xls` rejected clearly.
+  level-aware fallback (state/LGA/ward records when PU data is unavailable), national
+  totals, reconciliation, dashboard summary, coverage, source summaries, mirror
+  synchronization, import rollback and election-year helpers.
+- `app/services/CsvService.php`: XLSX read/write (first sheet, shared/inline strings,
+  cached formula values; 20 MB / 10,000 row read caps; 100,000 row export cap) plus
+  CSV/JSON; legacy binary `.xls` rejected clearly.
+- `app/services/InecSourceArchive.php`: immutable SHA-256-keyed archive for original
+  source bytes under `storage/inec-archive/` (non-public).
 - `app/controllers/InecStatsController.php`: source registration/verification (including
-  reject), preview/commit import with session-held preview, import reports, stats/coverage
-  APIs, mobile bootstrap and admin summary.
+  reject and traceability checks), preview/commit import with session-held preview,
+  advisory preview reconciliation, import reports, national/state/LGA/ward/PU stats,
+  coverage, reconciliation, CSV/XLSX export, mobile bootstrap, admin summary and guarded
+  import rollback.
 - `app/controllers/GeographyController.php`: read roles extended to `field_agent`;
   read-only geography lists use private cached JSON.
 
 ### Web UI
 
-- `app/views/geography/index.php`: election-year selector; INEC columns on state cards and
-  LGA/ward/PU drill-down tables; verification badges; explicit record-coverage label.
-- `app/views/geography/inec_stats.php`: source registry, preview/commit workflow, XLSX/JSON
-  guidance, official-code aliases, mapping fields, verify/reject actions and per-row report
-  links.
+- `app/views/geography/index.php`: election-year selector; summary tiles (national total,
+  states/FCT, LGA/ward/PU coverage, verified/pending/rejected, PU data coverage,
+  reconciliation); INEC columns on state cards and LGA/ward/PU drill-down tables;
+  verification badges; explicit record-coverage label; CSV/XLSX export links following the
+  year and drill-down scope.
+- `app/views/geography/inec_stats.php`: source registry, year summary/reconciliation panel,
+  preview/commit workflow with advisory reconciliation, XLSX/JSON guidance, official-code
+  aliases, mapping fields, verify/reject actions, per-row report links and guarded
+  rollback.
 - Navigation link added in `app/views/layouts/app.php`.
 
 ### APIs
 
-- Routes added for years, sources, summary, import report, stats, coverage, PU detail and
-  mobile bootstrap.
+- Routes added for years, sources, summary, reconciliation, CSV/XLSX export, import report,
+  national/state/LGA/ward/PU stats, coverage, PU detail, mobile bootstrap and import
+  rollback.
 - `Response::jsonCached()` / `Controller::successCachedJson()` add private `Cache-Control`
-  plus ETag/304 revalidation.
-- Mutating import/source endpoints remain restricted to `super_admin`,
+  plus ETag/304 revalidation; `Response::download()` serves generated exports privately.
+- Mutating import/source/rollback endpoints remain restricted to `super_admin`,
   `campaign_director`, `data_manager`; read endpoints allow field roles and auditor where
-  appropriate.
+  appropriate. Field roles see only verified current PU history.
 
 ### Mobile
 
-- `src/api/vts.ts`: read-only client with bearer token, TTL cache and `If-None-Match`.
-- `app/geography.tsx`: read-only year/state/LGA/ward/PU navigator.
+- `src/api/vts.ts`: read-only client with bearer token, TTL cache, `If-None-Match`,
+  national/reconciliation reads and a stale-cache flag on network failure.
+- `app/geography.tsx`: read-only year/state/LGA/ward/PU navigator with national total,
+  verification status, source, loading/empty/error states and an offline banner.
 - `app/_layout.tsx` and `tsconfig.json`: Expo Router shell and TypeScript config.
 
 ## 3. Official data status
@@ -84,7 +98,7 @@ Migration `0004_inec_voter_statistics` was then applied to `vts_app` as batch 3 
 ## 4. Validation performed
 
 - PHP syntax: all changed PHP files passed `php -l`.
-- Full suite: `php tests/run.php` → **OK (78 tests, 245 assertions)**.
+- Full suite: `php tests/run.php` → **OK (85 tests, 303 assertions)**.
 - Guarded test schema rebuilt with **49 tables**.
 - Migration runner executed by `MigrationTest` against `vts_test`; ledger includes
   `0001`–`0004`, including `0004_inec_voter_statistics`. A second run reports
@@ -96,8 +110,15 @@ Migration `0004_inec_voter_statistics` was then applied to `vts_app` as batch 3 
 - Live and canonical test schemas now contain the same table set (no missing/extra tables).
 - New coverage: schema/constraints, blank-vs-zero parsing, official PU-code matching,
   hierarchy mismatch rejection, official-code mapping fallback, history supersede,
-  verified-only aggregation, coverage labelling, import preview classification, migration
-  ledger, and read-only route/role contracts.
+  verified-only aggregation, coverage labelling, import preview classification, XLSX
+  export/JSON parsing round-trips, checksum-keyed archive immutability, source verification
+  guards, national/state fallback with FCT reconciliation, conflict reporting without
+  altering figures, import rollback restoration, polling-unit mirror consistency,
+  migration ledger, and read-only route/role contracts.
+- Mobile TypeScript: `npx -p typescript@5.9.3 tsc --noEmit -p tsconfig.json` → exit 0.
+- Live read-only smoke against `vts_app`: summary returned 0 records,
+  `states_covered=0/37`, FCT not covered, reconciliation `not_available`, XLSX round-trip OK.
+  No live write was performed.
 - Non-blocking harness warning only: `session_regenerate_id()` after PHPUnit output in
   existing auth tests. Production header behavior is unaffected.
 
@@ -117,3 +138,18 @@ Migration `0004_inec_voter_statistics` was then applied to `vts_app` as batch 3 
 1. Register the official INEC source(s) with URL/reference and election year.
 2. Import official files, review the preview, then verify the source/rows.
 3. Confirm aggregate and coverage output in Geography and the mobile read-only navigator.
+
+## 7. VTS-INEC.2 official data acquisition
+
+**Classification: BLOCKED — OFFICIAL DATA SOURCE OR VERIFICATION REQUIREMENT NOT SATISFIED.**
+
+No official INEC 2023 registered-voter dataset was acquired. The INEC portal, Resources
+Hub, PVC statistics page, voter-education page and INEC newspaper searches were checked;
+the PVC page is collection data (excluded), and the newspaper had no result for
+93,469,008. Web search was unavailable (HTTP 402), and the INEC catalogue is
+client-rendered. No file was downloaded, no checksum exists, and no figure was imported.
+The commonly reported 93,469,008 total remains unverified and is never treated as
+official.
+
+Full evidence, limitations, migration/import/rollback instructions and the machine-readable
+report are in `docs/modernization/inec-2023-registered-voters.md`.

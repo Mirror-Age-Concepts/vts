@@ -13,6 +13,16 @@ $canEdit = Auth::hasRole('super_admin', 'campaign_director', 'data_manager');
     <a class="btn btn-sm btn-outline-primary" href="<?= e(url('geography/inec-stats')) ?>">INEC Data Management</a>
   </div>
 </div>
+<div class="vts-card mb-3">
+  <div class="card-header-custom">
+    <span>INEC registered voters <span id="inecSummaryYear" class="text-muted fw-normal"></span></span>
+    <span class="d-flex gap-2">
+      <a id="exportCsv" class="btn btn-sm btn-outline-secondary disabled" href="#" aria-disabled="true">Export CSV</a>
+      <a id="exportXlsx" class="btn btn-sm btn-outline-secondary disabled" href="#" aria-disabled="true">Export XLSX</a>
+    </span>
+  </div>
+  <div class="p-3" id="inecSummaryBody"><div class="small text-muted">Loading summary…</div></div>
+</div>
 <div class="row g-3">
   <div class="col-lg-5">
     <div class="vts-card h-100">
@@ -90,6 +100,7 @@ function panel(title, bodyHtml) {
 
 function backToStates() {
   stack = [];
+  updateExportLinks();
   document.getElementById('btnBack').classList.add('d-none');
   document.getElementById('levelButtons').classList.add('d-none');
   panel('Select a state to drill down', '<div class="text-center text-muted p-4">Choose a state on the left.</div>');
@@ -141,6 +152,65 @@ async function loadStatsForCells(scope){
 }
 function loadStateStats(){ return loadStatsForCells('state'); }
 
+function updateExportLinks(){
+  var year=selectedYear();
+  var csv=document.getElementById('exportCsv');
+  var xlsx=document.getElementById('exportXlsx');
+  if(!year){
+    if(csv){ csv.classList.add('disabled'); csv.href='#'; }
+    if(xlsx){ xlsx.classList.add('disabled'); xlsx.href='#'; }
+    return;
+  }
+  var params=['election_year='+encodeURIComponent(year)];
+  stack.forEach(function(entry){
+    if(entry.type==='state') params.push('state_id='+encodeURIComponent(entry.id));
+    if(entry.type==='lga') params.push('lga_id='+encodeURIComponent(entry.id));
+    if(entry.type==='ward') params.push('ward_id='+encodeURIComponent(entry.id));
+  });
+  var base=<?= json_encode(url('api/geography/inec/export')) ?>;
+  if(csv){ csv.classList.remove('disabled'); csv.href=base+'?format=csv&'+params.join('&'); }
+  if(xlsx){ xlsx.classList.remove('disabled'); xlsx.href=base+'?format=xlsx&'+params.join('&'); }
+}
+
+function fmtInt(v){ return (v===null||v===undefined) ? 'Pending' : Number(v).toLocaleString(); }
+function summaryTile(label, value, sub){
+  return '<div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="text-muted">'+esc(label)+'</div><div class="fw-semibold">'+value+'</div>'+(sub?'<div class="text-muted">'+sub+'</div>':'')+'</div></div>';
+}
+async function loadSummary(){
+  var body=document.getElementById('inecSummaryBody');
+  var csv=document.getElementById('exportCsv');
+  var xlsx=document.getElementById('exportXlsx');
+  var year=selectedYear();
+  if(!year){
+    document.getElementById('inecSummaryYear').textContent='';
+    body.innerHTML='<div class="small text-muted">No verified election-year data yet.</div>';
+    if(csv){ csv.classList.add('disabled'); csv.href='#'; }
+    if(xlsx){ xlsx.classList.add('disabled'); xlsx.href='#'; }
+    return;
+  }
+  document.getElementById('inecSummaryYear').textContent='('+year+')';
+  updateExportLinks();
+  try {
+    var res=await vts.get(<?= json_encode(url('api/geography/inec/summary')) ?>+'?election_year='+encodeURIComponent(year));
+    var d=(res&&res.data&&res.data.dashboard)||{};
+    var rec=d.reconciliation||{};
+    var fct=d.fct||{};
+    var badge={reconciled:'success',mismatch:'danger',partial:'warning'}[rec.status]||'secondary';
+    body.innerHTML='<div class="row g-2 small">'
+      + summaryTile('National registered voters', fmtInt(d.national_registered_voters), esc(d.national_basis||''))
+      + summaryTile('States covered', (d.states_covered||0)+' / '+(d.states_expected||0), '')
+      + summaryTile('FCT coverage', fct.covered?fmtInt(fct.registered_voters):'Unavailable', esc(fct.state||'FCT Abuja'))
+      + summaryTile('LGAs / wards / PUs covered', (d.lgas_covered||0)+' / '+(d.wards_covered||0)+' / '+(d.polling_units_covered||0), '')
+      + summaryTile('Verified / pending / rejected', (d.verified_records||0)+' / '+(d.pending_records||0)+' / '+(d.rejected_records||0), '')
+      + summaryTile('PU data coverage', (d.data_coverage_percent===null||d.data_coverage_percent===undefined)?'Unavailable':Number(d.data_coverage_percent).toFixed(2)+'%', (d.polling_units_covered||0)+' of '+(d.polling_units_total||0)+' polling units')
+      + summaryTile('Reconciliation', '<span class="badge text-bg-'+badge+'">'+esc(String(rec.status||'not available').replace(/_/g,' '))+'</span>', 'PU rollup: '+fmtInt(rec.national_polling_unit_rollup)+' · conflicts: '+((rec.conflicts||[]).length))
+      + summaryTile('State records', (rec.national_state_records||0)+' / '+(rec.states_expected||0), 'duplicates: '+(rec.duplicate_current_records||0))
+      + '</div>';
+  } catch(e) {
+    body.innerHTML='<div class="small text-danger">Could not load the INEC summary.</div>';
+  }
+}
+
 function showLevel(entry) {
   document.getElementById('btnBack').classList.remove('d-none');
   var btn = ADD_BTN[entry.type];
@@ -152,6 +222,7 @@ function showLevel(entry) {
 function drillInto(type, id, name) {
   var entry = { type: type, id: parseInt(id), name: name, html: null };
   stack.push(entry);
+  updateExportLinks();
   showLevel(entry);
   loadChildren(entry);
 }
@@ -204,6 +275,7 @@ document.getElementById('levelContent').addEventListener('click', function (ev) 
 // Back: step up one level instead of resetting to the state list.
 document.getElementById('btnBack').addEventListener('click', function () {
   stack.pop();
+  updateExportLinks();
   if (!stack.length) { backToStates(); return; }
   showLevel(stack[stack.length - 1]);
   if (!stack[stack.length - 1].html) loadChildren(stack[stack.length - 1]);
@@ -248,6 +320,7 @@ var yearSelect = document.getElementById('inecYearSelect');
 if (yearSelect) {
   yearSelect.addEventListener('change', function(){
     loadStateStats();
+    loadSummary();
     if (stack.length) {
       var top = stack[stack.length - 1];
       loadStatsForCells(top.type === 'state' ? 'lga' : (top.type === 'lga' ? 'ward' : 'polling_unit'));
@@ -260,6 +333,7 @@ if (yearSelect) {
       : '<option value="">No verified data</option>';
     if (years.length) { yearSelect.value = String(years[0]); }
     loadStateStats();
-  }).catch(function(){ loadStateStats(); });
+    loadSummary();
+  }).catch(function(){ loadStateStats(); loadSummary(); });
 }
 </script>

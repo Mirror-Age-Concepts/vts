@@ -103,10 +103,14 @@ $router->post('geography/inec-sources/save', InecStatsController::class, 'storeS
 $router->post('geography/inec-sources/{id}/verify', InecStatsController::class, 'verifySource');
 $router->post('geography/inec/import/preview', InecStatsController::class, 'previewImport');
 $router->post('geography/inec/import/commit', InecStatsController::class, 'commitImport');
+$router->post('geography/inec/import/{id}/rollback', InecStatsController::class, 'rollbackImport');
 $router->get('api/geography/inec/years', InecStatsController::class, 'apiYears');
 $router->get('api/geography/inec/sources', InecStatsController::class, 'apiSources');
 $router->get('api/geography/inec/summary', InecStatsController::class, 'apiSummary');
+$router->get('api/geography/inec/reconciliation', InecStatsController::class, 'apiReconciliation');
+$router->get('api/geography/inec/export', InecStatsController::class, 'apiExport');
 $router->get('api/geography/inec/imports/{id}', InecStatsController::class, 'apiImportReport');
+$router->get('api/geography/stats/national', InecStatsController::class, 'apiNational');
 $router->get('api/geography/stats/state/{id}', InecStatsController::class, 'apiState');
 $router->get('api/geography/stats/lga/{id}', InecStatsController::class, 'apiLga');
 $router->get('api/geography/stats/ward/{id}', InecStatsController::class, 'apiWard');

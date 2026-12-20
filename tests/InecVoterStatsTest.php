@@ -6,6 +6,8 @@ namespace VtsTest;
 
 use Vts\Core\Database;
 use Vts\Controllers\InecStatsController;
+use Vts\Services\CsvService;
+use Vts\Services\InecSourceArchive;
 use Vts\Services\InecVoterStatsService;
 
 /**
@@ -18,7 +20,7 @@ use Vts\Services\InecVoterStatsService;
 final class InecVoterStatsTest extends TestCase
 {
     private static array $fx = [];
-    private const YEARS = [2027, 2028, 2029];
+    private const YEARS = [2027, 2028, 2029, 2030, 2031, 2032];
 
     public static function setUpBeforeClass(): void
     {
@@ -289,13 +291,246 @@ final class InecVoterStatsTest extends TestCase
         $this->assertNull($preview['rows'][1]['registered_voters']);
     }
 
+    public function testXlsxExportRoundTripsThroughParserAndJsonRowsParse(): void
+    {
+        $headers = ['state_name', 'code', 'registered_voters'];
+        $rows = [
+            ['state_name' => 'Kogi & Nasarawa', 'code' => 'KO', 'registered_voters' => 1234],
+            ['state_name' => 'FCT Abuja', 'code' => 'FC', 'registered_voters' => 0],
+        ];
+        $xlsx = CsvService::toXlsx($rows, $headers);
+        [$parsedHeaders, $parsedRows] = CsvService::parseXlsx($xlsx);
+
+        $this->assertSame($headers, $parsedHeaders);
+        $this->assertSame('Kogi & Nasarawa', $parsedRows[0]['state_name']);
+        $this->assertSame('1234', $parsedRows[0]['registered_voters']);
+        $this->assertSame('0', $parsedRows[1]['registered_voters']);
+
+        $json = CsvService::parseJson('{"rows":[{"polling_unit_code":"X","registered_voters":0}]}');
+        $this->assertCount(1, $json);
+        $this->assertSame(0, $json[0]['registered_voters']);
+    }
+
+    public function testSourceArchiveIsChecksumKeyedAndNeverOverwritten(): void
+    {
+        $content = 'INEC archive test ' . bin2hex(random_bytes(8));
+        $first = InecSourceArchive::store($content, 'INEC-Test.csv', ['format' => 'csv']);
+        try {
+            $this->assertSame(hash('sha256', $content), $first['sha256']);
+            $this->assertTrue(is_file($first['stored_path']));
+            $this->assertSame($content, file_get_contents($first['stored_path']));
+
+            $second = InecSourceArchive::store($content, 'renamed.csv', ['format' => 'csv', 'note' => 'second']);
+            $this->assertSame($first['stored_path'], $second['stored_path']);
+            $this->assertFalse($second['new_file']);
+            $this->assertSame($content, file_get_contents($second['stored_path']));
+        } finally {
+            @unlink($first['stored_path']);
+            @unlink($first['sidecar_path']);
+        }
+    }
+
+    public function testSourceVerificationRequiresTraceableUrlOrReference(): void
+    {
+        $none = InecVoterStatsService::canVerifySource([]);
+        $this->assertFalse($none['ok']);
+        $this->assertStringContainsString('URL or reference', (string) $none['error']);
+
+        $this->assertTrue(InecVoterStatsService::canVerifySource(['source_ref' => 'INEC/2023/01'])['ok']);
+        $this->assertFalse(InecVoterStatsService::canVerifySource(['source_url' => 'ftp://example.org/file'])['ok']);
+        $this->assertTrue(InecVoterStatsService::canVerifySource(['source_url' => 'https://www.inecnigeria.org/'])['ok']);
+    }
+
+    public function testNationalTotalsFallBackToStateRecordsAndReconcileFct(): void
+    {
+        $year = 2030;
+        $fctId = (int) Database::fetchColumn("SELECT id FROM states WHERE code = 'FC' LIMIT 1");
+        $this->assertGreaterThan(0, $fctId);
+
+        $base = [
+            'election_year' => $year,
+            'source_id' => self::$fx['source_id'],
+            'verification_status' => 'verified',
+            'is_official' => 1,
+            'is_current' => 1,
+        ];
+        InecVoterStatsService::recordStat($base + ['geo_level' => 'state', 'state_id' => self::$fx['state_id'], 'registered_voters' => 5000]);
+        InecVoterStatsService::recordStat($base + ['geo_level' => 'state', 'state_id' => $fctId, 'registered_voters' => 7000]);
+
+        $national = InecVoterStatsService::aggregateForScope('national', 0, $year);
+        $this->assertSame(12000, (int) $national['registered_voters']);
+        $this->assertSame('state_level_records', $national['basis']);
+        $this->assertSame('pending_verification', $national['status']);
+
+        $state = InecVoterStatsService::aggregateForScope('state', self::$fx['state_id'], $year);
+        $this->assertSame(5000, (int) $state['registered_voters']);
+        $this->assertSame('state_level_record', $state['basis']);
+
+        $rec = InecVoterStatsService::reconciliation($year, 12000);
+        $this->assertSame(2, $rec['national_state_records']);
+        $this->assertSame(12000, $rec['national_state_record_total']);
+        $this->assertTrue($rec['benchmark_matches']);
+        $this->assertSame('partial', $rec['status']);
+        $this->assertNotNull($rec['fct']);
+        $this->assertSame(7000, $rec['fct']['state_level_total']);
+
+        $dashboard = InecVoterStatsService::dashboardSummary($year);
+        $this->assertTrue($dashboard['fct']['covered']);
+        $this->assertSame(7000, (int) $dashboard['fct']['registered_voters']);
+        $this->assertSame(2, $dashboard['states_covered']);
+        $this->assertSame(2, $dashboard['verified_records']);
+        $this->assertSame(0.0, (float) $dashboard['data_coverage_percent']);
+
+        $mismatch = InecVoterStatsService::reconciliation($year, 11000);
+        $this->assertFalse($mismatch['benchmark_matches']);
+        $this->assertSame('mismatch', $mismatch['status']);
+    }
+
+    public function testReconciliationReportsConflictWithoutChangingSourceFigures(): void
+    {
+        $year = 2031;
+        $base = [
+            'election_year' => $year,
+            'source_id' => self::$fx['source_id'],
+            'verification_status' => 'verified',
+            'is_official' => 1,
+            'is_current' => 1,
+            'state_id' => self::$fx['state_id'],
+        ];
+        InecVoterStatsService::recordStat($base + ['geo_level' => 'state', 'registered_voters' => 5000]);
+        InecVoterStatsService::recordStat($base + [
+            'geo_level' => 'polling_unit',
+            'lga_id' => self::$fx['lga_id'],
+            'ward_id' => self::$fx['ward_id'],
+            'polling_unit_id' => self::$fx['pu_a'],
+            'registered_voters' => 1000,
+        ]);
+
+        $rec = InecVoterStatsService::reconciliation($year);
+        $this->assertSame('mismatch', $rec['status']);
+        $this->assertCount(1, $rec['conflicts']);
+        $this->assertSame(4000, $rec['conflicts'][0]['difference']);
+
+        // Figures are reported, never silently adjusted.
+        $this->assertSame(5000, (int) Database::fetchColumn(
+            "SELECT registered_voters FROM inec_voter_statistics WHERE election_year=:y AND geo_level='state' AND is_current=1",
+            ['y' => $year]
+        ));
+        $this->assertSame(1000, (int) Database::fetchColumn(
+            "SELECT registered_voters FROM inec_voter_statistics WHERE election_year=:y AND geo_level='polling_unit' AND is_current=1",
+            ['y' => $year]
+        ));
+
+        $preview = InecStatsController::previewReconciliation(
+            [['_status' => 'matched', 'state_id' => self::$fx['state_id'], 'registered_voters' => 1200]],
+            ['election_year' => $year]
+        );
+        $this->assertSame('conflict', $preview['status']);
+        $this->assertSame(3800, $preview['conflicts'][0]['difference']);
+    }
+
+    public function testImportRollbackRestoresSupersededRecordAndPollingUnitMirror(): void
+    {
+        $year = 2032;
+        $userId = (int) Database::fetchColumn('SELECT id FROM users ORDER BY id LIMIT 1');
+        $this->assertGreaterThan(0, $userId);
+
+        $base = [
+            'geo_level' => 'polling_unit',
+            'state_id' => self::$fx['state_id'],
+            'lga_id' => self::$fx['lga_id'],
+            'ward_id' => self::$fx['ward_id'],
+            'polling_unit_id' => self::$fx['pu_a'],
+            'election_year' => $year,
+            'source_id' => self::$fx['source_id'],
+            'verification_status' => 'verified',
+            'is_official' => 1,
+            'is_current' => 1,
+        ];
+        $oldId = InecVoterStatsService::recordStat($base + ['registered_voters' => 4000]);
+
+        $importId = (int) Database::insert('imports', [
+            'campaign_id' => self::$fx['campaign_id'],
+            'type' => 'inec_voter_stats',
+            'source_file' => 'rollback-test.csv',
+            'total_records' => 1,
+            'imported_by' => $userId,
+            'status' => 'completed',
+        ]);
+        $newId = InecVoterStatsService::recordStat($base + [
+            'registered_voters' => 4500,
+            'import_id' => $importId,
+        ]);
+        $this->assertSame(4500, (int) Database::fetchColumn(
+            'SELECT registered_voters FROM polling_units WHERE id=:id',
+            ['id' => self::$fx['pu_a']]
+        ));
+
+        try {
+            $result = InecVoterStatsService::rollbackImport($importId, $userId);
+            $this->assertSame(1, $result['removed']);
+
+            $old = Database::fetch('SELECT * FROM inec_voter_statistics WHERE id=:id', ['id' => $oldId]);
+            $this->assertSame(1, (int) $old['is_current']);
+            $this->assertNotNull($old['current_key']);
+            $this->assertNull($old['superseded_by_id']);
+            $this->assertSame(0, (int) Database::fetchColumn(
+                'SELECT COUNT(*) FROM inec_voter_statistics WHERE id=:id',
+                ['id' => $newId]
+            ));
+            $this->assertSame(4000, (int) Database::fetchColumn(
+                'SELECT registered_voters FROM polling_units WHERE id=:id',
+                ['id' => self::$fx['pu_a']]
+            ));
+            $this->assertSame('rolled_back', (string) Database::fetchColumn(
+                'SELECT status FROM imports WHERE id=:id',
+                ['id' => $importId]
+            ));
+        } finally {
+            Database::delete('inec_voter_statistics', 'id = :id', ['id' => $oldId]);
+            Database::delete('imports', 'id = :id', ['id' => $importId]);
+            Database::run("DELETE FROM audit_logs WHERE action = 'inec_import_rollback' AND entity_id = :id", ['id' => $importId]);
+        }
+    }
+
+    public function testPendingSupersedeClearsCompatibilityMirror(): void
+    {
+        $year = 2033;
+        $row = [
+            'geo_level' => 'polling_unit',
+            'state_id' => self::$fx['state_id'],
+            'lga_id' => self::$fx['lga_id'],
+            'ward_id' => self::$fx['ward_id'],
+            'polling_unit_id' => self::$fx['pu_b'],
+            'election_year' => $year,
+            'source_id' => self::$fx['source_id'],
+            'is_official' => 1,
+            'is_current' => 1,
+        ];
+        InecVoterStatsService::recordStat($row + ['registered_voters' => 900, 'verification_status' => 'verified']);
+        $this->assertSame(900, (int) Database::fetchColumn(
+            'SELECT registered_voters FROM polling_units WHERE id=:id',
+            ['id' => self::$fx['pu_b']]
+        ));
+
+        InecVoterStatsService::recordStat($row + ['registered_voters' => 950, 'verification_status' => 'pending']);
+        $this->assertNull(Database::fetchColumn(
+            'SELECT registered_voters FROM polling_units WHERE id=:id',
+            ['id' => self::$fx['pu_b']]
+        ));
+    }
+
     public function testApiRoutesAndReadonlyRoleContractAreRegistered(): void
     {
         $routes = (string) file_get_contents(dirname(__DIR__) . '/app/routes.php');
         foreach ([
+            'api/geography/stats/national',
             'api/geography/stats/state/{id}',
             'api/geography/coverage/state/{id}',
+            'api/geography/inec/reconciliation',
+            'api/geography/inec/export',
             'api/geography/inec/imports/{id}',
+            'geography/inec/import/{id}/rollback',
             'api/mobile/geography/bootstrap',
         ] as $route) {
             $this->assertStringContainsString($route, $routes);

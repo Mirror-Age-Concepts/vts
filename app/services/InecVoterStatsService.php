@@ -377,13 +377,37 @@ final class InecVoterStatsService
         }
         // Compatibility mirror only: the legacy PU column must never expose an
         // unverified or superseded figure as if it were official.
-        if ($payload['geo_level'] === 'polling_unit'
-            && !empty($payload['polling_unit_id'])
-            && !empty($payload['is_current'])
-            && ($payload['verification_status'] ?? 'pending') === 'verified') {
-            Database::update('polling_units', ['registered_voters' => $payload['registered_voters']], 'id = :id', ['id' => (int)$payload['polling_unit_id']]);
+        if ($payload['geo_level'] === 'polling_unit' && !empty($payload['polling_unit_id']) && !empty($payload['is_current'])) {
+            self::syncPollingUnitMirror((int)$payload['polling_unit_id'], (int)$payload['election_year']);
         }
         return $id;
+    }
+
+    /** Refresh the legacy PU mirror from the current verified row (or NULL). */
+    private static function syncPollingUnitMirror(int $pollingUnitId, int $year): void
+    {
+        $value = Database::fetchColumn(
+            "SELECT registered_voters FROM inec_voter_statistics
+              WHERE polling_unit_id = :p AND geo_level = 'polling_unit' AND election_year = :y
+                AND is_current = 1 AND verification_status = 'verified'
+              ORDER BY id DESC LIMIT 1",
+            ['p' => $pollingUnitId, 'y' => $year]
+        );
+        Database::update('polling_units', ['registered_voters' => $value], 'id = :id', ['id' => $pollingUnitId]);
+    }
+
+    /** Resync the mirror for every polling unit touched by a source. */
+    public static function syncPollingUnitMirrorForSource(int $sourceId): int
+    {
+        $rows = Database::fetchAll(
+            "SELECT DISTINCT polling_unit_id, election_year FROM inec_voter_statistics
+              WHERE source_id = :s AND geo_level = 'polling_unit' AND polling_unit_id IS NOT NULL",
+            ['s' => $sourceId]
+        );
+        foreach ($rows ?: [] as $row) {
+            self::syncPollingUnitMirror((int)$row['polling_unit_id'], (int)$row['election_year']);
+        }
+        return count($rows ?: []);
     }
 
     /**
@@ -522,8 +546,9 @@ final class InecVoterStatsService
     public static function supporterCountForScope(string $scope, int $id): int
     {
         $scope = self::normalizeLevel($scope);
-        $params = ['id' => $id];
+        $params = $scope === 'national' ? [] : ['id' => $id];
         $sql = match ($scope) {
+            'national' => 'SELECT COUNT(*) FROM supporters s WHERE s.deleted_at IS NULL',
             'state' => 'SELECT COUNT(*) FROM supporters s
                           LEFT JOIN lgas l ON l.id = s.lga_id
                           LEFT JOIN wards w ON w.id = s.ward_id
@@ -594,12 +619,14 @@ final class InecVoterStatsService
     public static function latestSourceForScope(string $scope, int $id, int $year): ?array
     {
         $scope = self::normalizeLevel($scope);
-        $params = ['y' => $year, 'id' => $id];
+        $params = ['y' => $year];
         $where = "ivs.geo_level='polling_unit' AND ivs.election_year=:y AND ivs.is_current=1";
-        if ($scope === 'polling_unit') $where .= ' AND pu.id=:id';
-        elseif ($scope === 'ward') $where .= ' AND w.id=:id';
-        elseif ($scope === 'lga') $where .= ' AND l.id=:id';
-        elseif ($scope === 'state') $where .= ' AND s.id=:id';
+        if ($scope === 'national') {
+            // No geography filter: newest verified source across the country.
+        } elseif ($scope === 'polling_unit') { $where .= ' AND pu.id=:id'; $params['id'] = $id; }
+        elseif ($scope === 'ward') { $where .= ' AND w.id=:id'; $params['id'] = $id; }
+        elseif ($scope === 'lga') { $where .= ' AND l.id=:id'; $params['id'] = $id; }
+        elseif ($scope === 'state') { $where .= ' AND s.id=:id'; $params['id'] = $id; }
         else return null;
         return Database::fetch(
             "SELECT src.id, src.source_name, src.source_url, src.source_ref, src.publication_date, src.verification_status, src.election_year
@@ -903,14 +930,7 @@ final class InecVoterStatsService
                 }
             }
             foreach ($affected as $item) {
-                $value = Database::fetchColumn(
-                    "SELECT registered_voters FROM inec_voter_statistics
-                      WHERE polling_unit_id = :p AND geo_level = 'polling_unit' AND election_year = :y
-                        AND is_current = 1 AND verification_status = 'verified'
-                      ORDER BY id DESC LIMIT 1",
-                    ['p' => $item['polling_unit_id'], 'y' => $item['election_year']]
-                );
-                Database::update('polling_units', ['registered_voters' => $value], 'id = :id', ['id' => $item['polling_unit_id']]);
+                self::syncPollingUnitMirror($item['polling_unit_id'], $item['election_year']);
             }
             // 4. Remove the rolled-back rows.
             Database::run("DELETE FROM inec_voter_statistics WHERE id IN ($placeholders)", $ids);

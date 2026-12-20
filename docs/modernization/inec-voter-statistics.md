@@ -9,8 +9,11 @@ individual voter-register personal data.
 - Only official INEC-published registered-voter statistics may be registered and imported.
 - The UI never invents a figure. A blank/missing value remains `NULL` and is displayed as
   **Pending verification** or **No data**; `0` is preserved only when the source says zero.
-- A source and its records start as `pending`. Aggregates include records only after an
-  authorized admin verifies the source/record.
+- A source and its records start as `pending`. Imports never verify rows automatically;
+  aggregates include records only after an authorized admin verifies the source/record.
+  Verification requires a source URL or reference number.
+- Original uploaded bytes are archived privately under `storage/inec-archive/`, keyed by
+  SHA-256, before parsing. Existing archive files are verified, never overwritten.
 - VTS supporter records are stored separately from INEC figures. `coverage_percent` is
   explicitly **VTS record coverage vs official INEC registered voters** — record coverage
   only, never turnout, support, votes or participation.
@@ -34,8 +37,9 @@ audit users. Indexes support filtering by election year, geography level, verifi
 status and current-record lookups.
 
 The legacy `polling_units.registered_voters` column is only a compatibility mirror. It is
-updated solely for verified, current polling-unit statistics; unverified or superseded
-figures never leak through it.
+resynced from the current verified polling-unit row (or set to `NULL`) whenever a record is
+superseded, a source is verified/rejected, or an import is rolled back. Unverified or
+superseded figures never leak through it.
 
 ## Admin workflow
 
@@ -44,10 +48,15 @@ figures never leak through it.
    version. It is saved as `pending`.
 3. Upload CSV, XLSX or JSON, or paste a JSON payload. Choose the election year and level.
    Polling-unit imports are preferred because they are the authoritative rollup source.
-4. Review the preview (matched / missing / duplicate / invalid / unmatched) before commit.
-   Nothing is written before **Commit reviewed import**.
-5. Verify the source and its rows. Only verified current PU rows contribute to aggregates.
+4. Review the preview (matched / missing / duplicate / invalid / unmatched) plus the
+   advisory reconciliation summary before commit. Nothing is written before
+   **Commit reviewed import**. Committed rows remain `pending`.
+5. Verify the source and its rows only after checking the official publication. Only
+   verified current records contribute to aggregates.
 6. Use the import report link to inspect per-row outcomes and reasons.
+7. If a completed import must be undone, use **Rollback** on the import row. It removes
+   that import's rows and restores the records it superseded. It refuses when a later
+   import has already superseded it.
 
 ### Accepted input keys
 
@@ -67,15 +76,25 @@ with instructions to export XLSX/CSV/JSON. Uploads are capped at 20 MB / 10,000 
 
 ## Aggregation semantics
 
-`aggregateForScope()` sums verified, current polling-unit records joined through the
-existing hierarchy:
+`aggregateForScope()` combines the verified current polling-unit rollup with a verified
+record stored at the requested level:
 
-- `registered_voters` is `NULL` until at least one verified current PU record exists.
-- Verified zero is preserved (`0`), not converted to missing.
-- Pending records are counted in `pending_records` but excluded from the total.
-- Blank values are counted in `missing_records`.
-- Polling units with no current record are counted in `unreported_polling_units`.
-- Status is `verified`, `pending_verification` or `no_data`.
+- The PU rollup sums verified, current polling-unit records joined through the hierarchy.
+- `registered_voters` is `NULL` until at least one verified current record with a non-NULL
+  value exists. A verified row with `NULL` is missing data, not zero; verified zero is
+  preserved.
+- Pending records are counted in `pending_records` but excluded from the total. Blank
+  values are counted in `missing_records`; polling units with no current record are
+  counted in `unreported_polling_units`.
+- If no verified PU figure exists, a verified current state/LGA/ward record is used as
+  the official aggregate (`basis = <level>_level_record`). Lower levels remain
+  unavailable; no figure is divided or redistributed.
+- National falls back to the sum of verified state-level records when no PU rollup
+  exists. It stays `pending_verification` until all 37 states (36 + FCT) have records.
+- `basis` identifies `polling_unit_rollup`, `<level>_level_record` or
+  `state_level_records`.
+- Reconciliation compares state-level totals with PU rollups and reports differences,
+  missing states, conflicts and duplicate current records without changing any figure.
 
 Election-year selection is shared across the Geography web UI and APIs. `electionYears()`
 returns distinct years that have statistics rows; with no selection the UI uses the newest
@@ -83,12 +102,15 @@ year (or the current year when none exist).
 
 ## Web UI
 
-- `geography` shows an election-year selector and INEC columns on state cards and on
-  LGA/ward/PU drill-down tables.
+- `geography` shows an election-year selector, a summary panel (national total, states
+  covered, FCT, LGA/ward/PU coverage, verified/pending/rejected, PU data coverage,
+  reconciliation status), INEC columns on state cards and LGA/ward/PU drill-down tables,
+  and CSV/XLSX export links that follow the selected year and drill-down scope.
 - Each cell shows the official figure, verification badge, and record-coverage percentage
   with the explicit coverage label.
 - `geography/inec-stats` provides source registration/verification, preview/commit import,
-  and import history with per-row report links.
+  advisory preview reconciliation, a year summary/reconciliation panel, import history
+  with per-row report links, and guarded import rollback.
 
 ## APIs
 
@@ -101,11 +123,15 @@ Import/source mutating endpoints remain limited to data managers and above.
 | --- | --- |
 | `GET /api/geography/inec/years` | Available election years. |
 | `GET /api/geography/inec/sources` | Registered sources and verification state. |
-| `GET /api/geography/inec/summary` | Source/import summary for reports/admins. |
+| `GET /api/geography/inec/summary?election_year=YYYY` | Dashboard tiles, reconciliation, sources, years and imports. |
+| `GET /api/geography/inec/reconciliation?election_year=YYYY[&benchmark=N]` | National/state reconciliation; a benchmark is labelled caller-supplied until officially verified. |
+| `GET /api/geography/inec/export?format=csv\|xlsx&election_year=YYYY[&state_id=][&lga_id=][&ward_id=][&polling_unit_id=]` | CSV/XLSX export of verified current records. |
 | `GET /api/geography/inec/imports/{id}` | Paged per-row import report. |
+| `GET /api/geography/stats/national?election_year=YYYY` | National aggregate + coverage payload. |
 | `GET /api/geography/stats/{state\|lga\|ward\|polling-unit}/{id}?election_year=YYYY` | Official aggregate + coverage payload. |
 | `GET /api/geography/coverage/{scope}/{id}?election_year=YYYY` | Coverage-only payload. |
-| `GET /api/geography/polling-units/{id}?election_year=YYYY` | PU detail with provenance/history. |
+| `GET /api/geography/polling-units/{id}?election_year=YYYY` | PU detail with provenance/history (field roles see verified current rows only). |
+| `POST /geography/inec/import/{id}/rollback` | Roll back one completed import (data managers and above). |
 | `GET /api/mobile/geography/bootstrap` | Years + states + coverage label for mobile. |
 
 Responses use the standard `{success, message, data}` envelope. Read-only endpoints use
@@ -116,15 +142,26 @@ never stored in a shared proxy cache.
 
 Files:
 
-- `src/api/vts.ts` — read-only API client with bearer token, in-memory TTL cache and
-  `If-None-Match` ETag revalidation.
+- `src/api/vts.ts` — read-only API client with bearer token, in-memory TTL cache,
+  `If-None-Match` ETag revalidation, national/reconciliation reads, and a stale-cache flag
+  when the network fails.
 - `app/geography.tsx` — read-only navigator: year chips → states → LGAs → wards →
-  polling units, with official figure and coverage display.
+  polling units, with national total, official figure, verification status, source,
+  loading/empty/error states, and an explicit offline banner when cached data is shown.
 - `app/_layout.tsx`, `tsconfig.json` — Expo Router shell and TypeScript config.
 
 Set `EXPO_PUBLIC_VTS_API_URL` to the deployed public base URL (default
 `http://10.0.2.2/vts/public` for the Android emulator). Call `setVtsToken(token)` after the
 app obtains a VTS API token. The mobile client never exposes individual supporter records.
+
+## Official data status
+
+No official INEC registered-voter dataset has been acquired for any election year,
+including 2023. `vts_app` has the INEC tables but contains 0 sources, 0 statistics and 0
+mappings. The commonly reported 2023 national figure (93,469,008) remains unverified and is
+not stored as official. See `inec-2023-registered-voters.md` for the VTS-INEC.2 evidence
+log, limitations and machine-readable report. Production readiness for 2023 is
+**BLOCKED** until an official source is acquired, archived and verified.
 
 ## Deployment
 
@@ -139,5 +176,9 @@ app obtains a VTS API token. The mobile client never exposes individual supporte
 `tests/InecVoterStatsTest.php` covers schema/constraints, blank-vs-zero parsing, official
 PU-code matching, hierarchy mismatch rejection, official-code mapping fallback, history
 supersede, verified-only aggregation, coverage labelling, import preview classification,
-and read-only route/role contracts. `tests/MigrationTest.php` asserts migration `0004` is
-applied by the real migration runner and that a second run is idempotent.
+XLSX export/JSON parsing round-trips, checksum-keyed archive immutability, source
+verification guards, national/state-level fallback with FCT reconciliation, conflict
+reporting without figure changes, import rollback restoration and polling-unit mirror
+consistency, and read-only route/role contracts. `tests/MigrationTest.php` asserts
+migration `0004` is applied by the real migration runner and that a second run is
+idempotent.

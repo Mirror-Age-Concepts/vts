@@ -19,6 +19,7 @@ const BASE_URL = (process.env.EXPO_PUBLIC_VTS_API_URL || 'http://10.0.2.2/vts/pu
   .replace(/\/$/, '');
 
 let bearerToken = '';
+let lastStale = false;
 const cache = new Map<string, CacheEntry>();
 
 export function setVtsToken(token: string): void {
@@ -28,6 +29,11 @@ export function setVtsToken(token: string): void {
 
 export function clearVtsCache(): void {
   cache.clear();
+}
+
+/** True when the last response came from cache because the network failed. */
+export function lastResponseWasStale(): boolean {
+  return lastStale;
 }
 
 /**
@@ -48,7 +54,19 @@ async function requestJson(path: string, ttl = 300): Promise<any> {
   if (bearerToken) headers.Authorization = `Bearer ${bearerToken}`;
   if (cached?.etag) headers['If-None-Match'] = cached.etag;
 
-  const response = await fetch(url, { method: 'GET', headers });
+  let response: Awaited<ReturnType<typeof fetch>>;
+  try {
+    response = await fetch(url, { method: 'GET', headers });
+  } catch (error) {
+    // Offline/network failure: serve stale cache when available so the field
+    // app can still show the last verified snapshot (the UI flags it).
+    if (cached) {
+      lastStale = true;
+      return cached.data;
+    }
+    throw error;
+  }
+  lastStale = false;
   if (response.status === 304 && cached) {
     cached.storedAt = Date.now();
     return cached.data;
@@ -88,6 +106,14 @@ export const vtsApi = {
   /** Official INEC aggregate + VTS record coverage for a geography scope. */
   stats: (scope: Scope, id: number, year?: number) =>
     requestJson(`/api/geography/stats/${scope}/${id}${yearQuery(year)}`, 60),
+
+  /** National aggregate (verified records only). */
+  national: (year?: number) =>
+    requestJson(`/api/geography/stats/national${yearQuery(year)}`, 60),
+
+  /** National/state reconciliation summary (verified records only). */
+  reconciliation: (year?: number) =>
+    requestJson(`/api/geography/inec/reconciliation${yearQuery(year)}`, 60),
 
   coverage: (scope: Scope, id: number, year?: number) =>
     requestJson(`/api/geography/coverage/${scope}/${id}${yearQuery(year)}`, 60),
