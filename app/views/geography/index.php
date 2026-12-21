@@ -197,14 +197,14 @@ async function loadSummary(){
     var fct=d.fct||{};
     var badge={reconciled:'success',mismatch:'danger',partial:'warning'}[rec.status]||'secondary';
     body.innerHTML='<div class="row g-2 small">'
-      + summaryTile('National registered voters', fmtInt(d.national_registered_voters), esc(d.national_basis||''))
+      + summaryTile('National registered voters', fmtInt(d.national_registered_voters), esc(d.national_basis||'') + (d.national_registered_voters_male != null ? ' · M/F: ' + fmtInt(d.national_registered_voters_male) + ' / ' + fmtInt(d.national_registered_voters_female) : ''))
       + summaryTile('States covered', (d.states_covered||0)+' / '+(d.states_expected||0), '')
       + summaryTile('FCT coverage', fct.covered?fmtInt(fct.registered_voters):'Unavailable', esc(fct.state||'FCT Abuja'))
       + summaryTile('LGAs / wards / PUs covered', (d.lgas_covered||0)+' / '+(d.wards_covered||0)+' / '+(d.polling_units_covered||0), '')
       + summaryTile('Verified / pending / rejected', (d.verified_records||0)+' / '+(d.pending_records||0)+' / '+(d.rejected_records||0), '')
       + summaryTile('PU data coverage', (d.data_coverage_percent===null||d.data_coverage_percent===undefined)?'Unavailable':Number(d.data_coverage_percent).toFixed(2)+'%', (d.polling_units_covered||0)+' of '+(d.polling_units_total||0)+' polling units')
-      + summaryTile('Reconciliation', '<span class="badge text-bg-'+badge+'">'+esc(String(rec.status||'not available').replace(/_/g,' '))+'</span>', 'PU rollup: '+fmtInt(rec.national_polling_unit_rollup)+' · conflicts: '+((rec.conflicts||[]).length))
-      + summaryTile('State records', (rec.national_state_records||0)+' / '+(rec.states_expected||0), 'duplicates: '+(rec.duplicate_current_records||0))
+      + summaryTile('Reconciliation', '<span class="badge text-bg-'+badge+'">'+esc(String(rec.status||'not available').replace(/_/g,' '))+'</span>', 'PU rollup: '+fmtInt(rec.national_polling_unit_rollup)+' · conflicts: '+((rec.conflicts||[]).length) + ' · gender: ' + (rec.state_gender_totals_match_national === null || rec.state_gender_totals_match_national === undefined ? 'pending' : (rec.state_gender_totals_match_national ? 'matches' : 'mismatch')))
+      + summaryTile('State records', (rec.national_state_records||0)+' / '+(rec.states_expected||0), 'sum: '+fmtInt(rec.sum_of_states_and_fct)+' · diff: '+(rec.difference_from_national===null||rec.difference_from_national===undefined?'pending':Number(rec.difference_from_national).toLocaleString())+' · duplicates: '+(rec.duplicate_current_records||0))
       + '</div>';
   } catch(e) {
     body.innerHTML='<div class="small text-danger">Could not load the INEC summary.</div>';

@@ -144,6 +144,14 @@ export default function GeographyScreen() {
         {national?.states_with_records !== null && national?.states_with_records !== undefined ? (
           <Text style={styles.muted}>States with records: {national.states_with_records} / {national.states_expected}</Text>
         ) : null}
+        {national?.registered_voters_male !== null && national?.registered_voters_male !== undefined ? (
+          <Text style={styles.muted}>
+            Male {Number(national.registered_voters_male).toLocaleString()} · Female {Number(national.registered_voters_female).toLocaleString()}
+          </Text>
+        ) : null}
+        {national?.published_polling_units !== null && national?.published_polling_units !== undefined ? (
+          <Text style={styles.muted}>Published polling units: {Number(national.published_polling_units).toLocaleString()} (coverage indicator)</Text>
+        ) : null}
       </View>
 
       <View style={styles.card}>
@@ -156,6 +164,14 @@ export default function GeographyScreen() {
               {voters === null || voters === undefined ? 'Pending verification' : Number(voters).toLocaleString()}
             </Text>
             <Text style={styles.statLabel}>Status: {stat.status}</Text>
+            {stat.registered_voters_male !== null && stat.registered_voters_male !== undefined ? (
+              <Text style={styles.muted}>
+                Male {Number(stat.registered_voters_male).toLocaleString()} · Female {Number(stat.registered_voters_female).toLocaleString()}
+              </Text>
+            ) : null}
+            {stat.published_polling_units !== null && stat.published_polling_units !== undefined ? (
+              <Text style={styles.muted}>Published polling units: {Number(stat.published_polling_units).toLocaleString()} (coverage indicator)</Text>
+            ) : null}
             <Text style={styles.statLabel}>VTS records: {coverage.vts_record_count ?? stat.vts_record_count ?? 0}</Text>
             <Text style={styles.statLabel}>
               Coverage: {coverage.coverage_percent === null || coverage.coverage_percent === undefined

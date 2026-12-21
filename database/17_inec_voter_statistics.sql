@@ -31,13 +31,17 @@ CREATE TABLE IF NOT EXISTS inec_data_sources (
 
 CREATE TABLE IF NOT EXISTS inec_voter_statistics (
     id                INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    geo_level         VARCHAR(20)  NOT NULL COMMENT 'state, lga, ward, polling_unit',
+    geo_level         VARCHAR(20)  NOT NULL COMMENT 'national, state, lga, ward, polling_unit',
     state_id          INT UNSIGNED NULL,
     lga_id            INT UNSIGNED NULL,
     ward_id           INT UNSIGNED NULL,
     polling_unit_id   INT UNSIGNED NULL,
     election_year     SMALLINT UNSIGNED NOT NULL,
     registered_voters INT UNSIGNED NULL COMMENT 'NULL = missing/pending; 0 = official zero',
+    registered_voters_male INT UNSIGNED NULL COMMENT 'Official gender breakdown where published',
+    registered_voters_female INT UNSIGNED NULL COMMENT 'Official gender breakdown where published',
+    average_registered_voters_per_polling_unit DECIMAL(10,2) NULL COMMENT 'Official published average, never computed as a substitute',
+    published_polling_units INT UNSIGNED NULL COMMENT 'Official PU count for coverage comparison only; never a voter count',
     source_id         INT UNSIGNED NULL,
     import_id         INT UNSIGNED NULL,
     import_record_id  INT UNSIGNED NULL,

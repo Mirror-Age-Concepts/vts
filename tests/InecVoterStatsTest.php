@@ -20,7 +20,7 @@ use Vts\Services\InecVoterStatsService;
 final class InecVoterStatsTest extends TestCase
 {
     private static array $fx = [];
-    private const YEARS = [2027, 2028, 2029, 2030, 2031, 2032];
+    private const YEARS = [2027, 2028, 2029, 2030, 2031, 2032, 2034, 2035];
 
     public static function setUpBeforeClass(): void
     {
@@ -518,6 +518,161 @@ final class InecVoterStatsTest extends TestCase
             'SELECT registered_voters FROM polling_units WHERE id=:id',
             ['id' => self::$fx['pu_b']]
         ));
+    }
+
+    public function testNationalRecordIsOfficialAggregateAndValidatesGenderBreakdown(): void
+    {
+        $year = 2034;
+        InecVoterStatsService::recordStat([
+            'geo_level' => 'national',
+            'election_year' => $year,
+            'registered_voters' => 1000,
+            'registered_voters_male' => 510,
+            'registered_voters_female' => 490,
+            'average_registered_voters_per_polling_unit' => 100,
+            'published_polling_units' => 10,
+            'source_id' => self::$fx['source_id'],
+            'verification_status' => 'verified',
+            'is_official' => 1,
+            'is_current' => 1,
+        ]);
+
+        $geo = InecVoterStatsService::resolveGeo([], 'national');
+        $this->assertNull($geo['error']);
+        $this->assertSame('national', $geo['matched_by']);
+
+        $agg = InecVoterStatsService::aggregateForScope('national', 0, $year);
+        $this->assertSame(1000, (int) $agg['registered_voters']);
+        $this->assertSame('national_level_record', $agg['basis']);
+        $this->assertSame(10, $agg['level_record']['published_polling_units']);
+        $this->assertSame(510, $agg['level_record']['registered_voters_male']);
+
+        $rec = InecVoterStatsService::reconciliation($year, 1000);
+        $this->assertSame(1000, $rec['national_record']['registered_voters']);
+        $this->assertSame(1000, $rec['national_gender_total']);
+        $this->assertTrue($rec['national_gender_matches']);
+        $this->assertSame(10, $rec['published_polling_units']);
+        $this->assertSame(
+            10 - (int) Database::fetchColumn('SELECT COUNT(*) FROM polling_units'),
+            $rec['polling_unit_coverage_difference']
+        );
+        $this->assertTrue($rec['benchmark_matches']);
+        $this->assertSame('partial', $rec['status']);
+
+        $dashboard = InecVoterStatsService::dashboardSummary($year);
+        $this->assertSame(1000, (int) $dashboard['national_registered_voters']);
+        $this->assertSame(10, $dashboard['published_polling_units']);
+        $this->assertTrue($dashboard['national_gender_matches']);
+    }
+
+    public function testNationalGenderMismatchIsReportedNotCorrected(): void
+    {
+        $year = 2035;
+        InecVoterStatsService::recordStat([
+            'geo_level' => 'national',
+            'election_year' => $year,
+            'registered_voters' => 1000,
+            'registered_voters_male' => 600,
+            'registered_voters_female' => 500,
+            'source_id' => self::$fx['source_id'],
+            'verification_status' => 'verified',
+            'is_official' => 1,
+            'is_current' => 1,
+        ]);
+
+        $rec = InecVoterStatsService::reconciliation($year);
+        $this->assertSame(1100, $rec['national_gender_total']);
+        $this->assertSame(-100, $rec['national_gender_difference']);
+        $this->assertFalse($rec['national_gender_matches']);
+        $this->assertSame('mismatch', $rec['status']);
+        $this->assertSame(1000, (int) Database::fetchColumn(
+            "SELECT registered_voters FROM inec_voter_statistics WHERE election_year=:y AND geo_level='national' AND is_current=1",
+            ['y' => $year]
+        ));
+    }
+
+    public function testNationalAndAllStateRecordsReconcileWithGenderAndFct(): void
+    {
+        $year = 2036;
+        $states = Database::fetchAll('SELECT id, name, code FROM states ORDER BY id') ?: [];
+        $this->assertSame(37, count($states));
+        $base = [
+            'election_year' => $year,
+            'source_id' => self::$fx['source_id'],
+            'verification_status' => 'verified',
+            'is_official' => 1,
+            'is_current' => 1,
+        ];
+        try {
+            InecVoterStatsService::recordStat($base + [
+                'geo_level' => 'national',
+                'registered_voters' => 37000,
+                'registered_voters_male' => 18500,
+                'registered_voters_female' => 18500,
+            ]);
+            foreach ($states as $state) {
+                InecVoterStatsService::recordStat($base + [
+                    'geo_level' => 'state',
+                    'state_id' => (int)$state['id'],
+                    'registered_voters' => 1000,
+                    'registered_voters_male' => 500,
+                    'registered_voters_female' => 500,
+                ]);
+            }
+
+            $rec = InecVoterStatsService::reconciliation($year, 37000);
+            $this->assertSame('reconciled', $rec['status']);
+            $this->assertSame(37000, $rec['national_total']);
+            $this->assertSame(37000, $rec['sum_of_states_and_fct']);
+            $this->assertSame(0, $rec['difference_from_national']);
+            $this->assertSame([], $rec['missing_states']);
+            $this->assertSame([], $rec['duplicated_states']);
+            $this->assertTrue($rec['national_state_total_matches']);
+            $this->assertTrue($rec['national_gender_matches']);
+            $this->assertSame(18500, $rec['state_gender_male_total']);
+            $this->assertSame(18500, $rec['state_gender_female_total']);
+            $this->assertTrue($rec['state_gender_totals_match_national']);
+            $this->assertSame([], $rec['gender_reconciliation']['state_mismatches']);
+            $this->assertNotNull($rec['fct']);
+            $this->assertSame(1000, $rec['fct']['state_level_total']);
+            $this->assertTrue($rec['benchmark_matches']);
+
+            $dashboard = InecVoterStatsService::dashboardSummary($year);
+            $this->assertSame('reconciled', $dashboard['reconciliation_status']);
+            $this->assertSame(37, $dashboard['states_covered']);
+            $this->assertSame(0, $dashboard['lgas_covered']);
+            $this->assertTrue($dashboard['fct']['covered']);
+
+            $national = InecVoterStatsService::aggregateForScope('national', 0, $year);
+            $this->assertSame(37, $national['states_with_records']);
+            $this->assertSame(37, $national['states_expected']);
+
+            $this->assertSame('mismatch', InecVoterStatsService::reconciliation($year, 36000)['status']);
+        } finally {
+            Database::run('DELETE FROM inec_voter_statistics WHERE election_year = :y', ['y' => $year]);
+        }
+    }
+
+    public function testPreviewPreservesRowNotesAndFlagsNationalStateDiscrepancy(): void
+    {
+        $meta = [
+            'source_id' => self::$fx['source_id'],
+            'source_name' => 'INEC Test Source',
+            'source_url' => null,
+            'publication_date' => null,
+            'election_year' => 2037,
+            'geo_level' => 'national',
+            'verification_status' => 'pending',
+        ];
+        $preview = InecStatsController::buildPreview([
+            ['geo_level' => 'national', 'registered_voters' => 3000, 'registered_voters_male' => 1500, 'registered_voters_female' => 1500, 'notes' => 'Table 8.8 pp. 112-113'],
+            ['geo_level' => 'state', 'state' => 'Abia', 'registered_voters' => 2900, 'registered_voters_male' => 1450, 'registered_voters_female' => 1450],
+        ], $meta);
+        $this->assertSame('Table 8.8 pp. 112-113', $preview['rows'][0]['_notes']);
+        $rec = InecStatsController::previewReconciliation($preview['rows'], $meta);
+        $this->assertSame('conflict', $rec['status']);
+        $this->assertSame(100, $rec['state_sum_difference_from_national']);
+        $this->assertTrue($rec['national_preview_gender_matches']);
     }
 
     public function testApiRoutesAndReadonlyRoleContractAreRegistered(): void

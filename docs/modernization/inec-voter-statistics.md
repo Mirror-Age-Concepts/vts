@@ -13,7 +13,8 @@ individual voter-register personal data.
   aggregates include records only after an authorized admin verifies the source/record.
   Verification requires a source URL or reference number.
 - Original uploaded bytes are archived privately under `storage/inec-archive/`, keyed by
-  SHA-256, before parsing. Existing archive files are verified, never overwritten.
+  SHA-256, before parsing. Existing archive files are verified, never overwritten. The
+  directory is private runtime storage and is Git-ignored.
 - VTS supporter records are stored separately from INEC figures. `coverage_percent` is
   explicitly **VTS record coverage vs official INEC registered voters** — record coverage
   only, never turnout, support, votes or participation.
@@ -29,7 +30,7 @@ Added by `database/17_inec_voter_statistics.sql` (fresh installs) and
 | Table | Purpose |
 | --- | --- |
 | `inec_data_sources` | Source name, URL/reference, publisher, election year/type, publication date, version/checksum, verification status/actor/time, notes/metadata. |
-| `inec_voter_statistics` | One aggregate row per geography/election year/source, with provenance, `verification_status`, `is_current`, supersede chain, `geo_key`/`current_key`, and nullable `registered_voters`. |
+| `inec_voter_statistics` | One aggregate row per geography/election year/source, with provenance, `verification_status`, `is_current`, supersede chain, `geo_key`/`current_key`, and nullable `registered_voters`. `national` is a supported level; optional male/female/average/published-polling-unit columns are separate official indicators, never added to the voter total. |
 | `inec_geo_mappings` | Official-code aliases and rename/merge/split mappings to current VTS geography IDs (`mapped_ids_json` carries multiple targets). |
 
 Foreign keys link statistics to states, LGAs, wards, polling units, sources, imports and
@@ -89,8 +90,11 @@ record stored at the requested level:
 - If no verified PU figure exists, a verified current state/LGA/ward record is used as
   the official aggregate (`basis = <level>_level_record`). Lower levels remain
   unavailable; no figure is divided or redistributed.
-- National falls back to the sum of verified state-level records when no PU rollup
-  exists. It stays `pending_verification` until all 37 states (36 + FCT) have records.
+- National uses a verified national-level record first; otherwise the PU rollup; otherwise
+  the sum of verified state-level records. It stays `pending_verification` until all 37
+  states (36 + FCT) have records. A national figure is never distributed to lower levels.
+- `published_polling_units` is a geographical coverage indicator and is never summed into
+  `registered_voters`. Male/female figures are validated against the total when supplied.
 - `basis` identifies `polling_unit_rollup`, `<level>_level_record` or
   `state_level_records`.
 - Reconciliation compares state-level totals with PU rollups and reports differences,
@@ -156,12 +160,29 @@ app obtains a VTS API token. The mobile client never exposes individual supporte
 
 ## Official data status
 
-No official INEC registered-voter dataset has been acquired for any election year,
-including 2023. `vts_app` has the INEC tables but contains 0 sources, 0 statistics and 0
-mappings. The commonly reported 2023 national figure (93,469,008) remains unverified and is
-not stored as official. See `inec-2023-registered-voters.md` for the VTS-INEC.2 evidence
-log, limitations and machine-readable report. Production readiness for 2023 is
-**BLOCKED** until an official source is acquired, archived and verified.
+Live `vts_app` contains the verified 2023 INEC aggregates imported from the official
+*Report of the 2023 General Election* (INEC, February 2024), Table 8.8 and Table 8.9, with
+Table 3.2 polling-unit counts/averages stored only as coverage indicators:
+
+- 1 verified source (`inec_data_sources.id = 1`) and 1 completed import (`imports.id = 1`).
+- 38 verified current records: 1 national + 36 states + FCT.
+- National 93,469,008 (male 49,054,162; female 44,414,846); state/FCT sum equals national
+  with difference 0; all 37 state/FCT gender rows reconcile; reconciliation status
+  `reconciled`.
+- Published polling units 176,846 vs 175,673 VTS polling units (difference 1,173), tracked
+  as a coverage indicator only.
+- LGA, ward and polling-unit registered-voter records: **0** — no official 2023 lower-level
+  dataset has been located or verified; lower levels display unavailable/pending and are
+  never derived from state totals.
+- Table 8.13 PVC collection figures were not imported.
+
+The original PDF and import payload are archived under `storage/inec-archive/` with
+provenance metadata (primary `wp1` URL was NXDOMAIN; the unmodified official PDF was
+recovered from the Wayback archived copy of the exact INEC path). See
+`inec-2023-registered-voters.md` for the full VTS-INEC.2.2 evidence log, all 37 state rows,
+Phase 6 lower-level investigation and machine-readable report. Classification:
+**PARTIALLY COMPLETE — OFFICIAL NATIONAL AND STATE DATA VERIFIED; LOWER GEOGRAPHICAL LEVELS
+PENDING.**
 
 ## Deployment
 
@@ -170,6 +191,10 @@ log, limitations and machine-readable report. Production readiness for 2023 is
   `0004_inec_voter_statistics` is idempotent and recorded in the `migrations` ledger.
 - Applied to the local live schema `vts_app` on 2026-12-20 after a full `mysqldump` backup.
   The migration was recorded as batch 3; a second run reports nothing to migrate.
+- Migration `0005_inec_national_metadata` adds the national gender/average/polling-unit
+  indicator columns. It was applied to `vts_app` as batch 4 on 2026-12-21 after backup
+  `C:\Users\mirro\AppData\Local\Temp\opencode\vts_app_backup_pre_0005_20261221_123743.sql`
+  (17,047,703 bytes); a second run reports nothing to migrate.
 
 ## Tests
 
@@ -180,5 +205,5 @@ XLSX export/JSON parsing round-trips, checksum-keyed archive immutability, sourc
 verification guards, national/state-level fallback with FCT reconciliation, conflict
 reporting without figure changes, import rollback restoration and polling-unit mirror
 consistency, and read-only route/role contracts. `tests/MigrationTest.php` asserts
-migration `0004` is applied by the real migration runner and that a second run is
-idempotent.
+migrations `0004` and `0005` are applied by the real migration runner, that the national
+metadata columns exist, and that a second run is idempotent.

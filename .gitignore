@@ -10,6 +10,7 @@ package-lock.json
 # --- runtime data ---
 storage/logs/*
 !storage/logs/.gitkeep
+/storage/inec-archive/
 public/uploads/*
 !public/uploads/.gitkeep
 !public/uploads/.htaccess

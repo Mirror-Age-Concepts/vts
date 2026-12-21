@@ -207,6 +207,10 @@ class InecStatsController extends Controller
                             'polling_unit_id' => $row['polling_unit_id'] ?: null,
                             'election_year' => (int)$row['election_year'],
                             'registered_voters' => $row['registered_voters'],
+                            'registered_voters_male' => $row['registered_voters_male'] ?? null,
+                            'registered_voters_female' => $row['registered_voters_female'] ?? null,
+                            'average_registered_voters_per_polling_unit' => $row['average_registered_voters_per_polling_unit'] ?? null,
+                            'published_polling_units' => $row['published_polling_units'] ?? null,
                             'source_id' => $meta['source_id'] ?: null,
                             'import_id' => $importId,
                             'import_record_id' => null,
@@ -299,6 +303,10 @@ class InecStatsController extends Controller
             'status' => $agg['status'],
             'basis' => $agg['basis'],
             'level_record' => $agg['level_record'] ?? null,
+            'registered_voters_male' => $agg['level_record']['registered_voters_male'] ?? null,
+            'registered_voters_female' => $agg['level_record']['registered_voters_female'] ?? null,
+            'average_registered_voters_per_polling_unit' => $agg['level_record']['average_registered_voters_per_polling_unit'] ?? null,
+            'published_polling_units' => $agg['level_record']['published_polling_units'] ?? null,
             'states_with_records' => $agg['states_with_records'] ?? null,
             'states_expected' => $agg['states_expected'] ?? null,
             'verification_status' => $agg['status'] === 'verified' ? 'verified' : 'pending_or_missing',
@@ -355,6 +363,8 @@ class InecStatsController extends Controller
                     w.name AS ward_name, w.code AS ward_code,
                     pu.name AS polling_unit_name, pu.code AS polling_unit_code,
                     ivs.election_year, ivs.registered_voters,
+                    ivs.registered_voters_male, ivs.registered_voters_female,
+                    ivs.average_registered_voters_per_polling_unit, ivs.published_polling_units,
                     src.source_name, src.source_url, src.source_ref,
                     ivs.verification_status, ivs.publication_date
                FROM inec_voter_statistics ivs
@@ -371,7 +381,7 @@ class InecStatsController extends Controller
             $this->errorJson('No verified INEC records match these filters.', 404);
         }
 
-        $headers = ['geo_level', 'state_name', 'state_code', 'lga_name', 'lga_code', 'ward_name', 'ward_code', 'polling_unit_name', 'polling_unit_code', 'election_year', 'registered_voters', 'source_name', 'source_url', 'source_ref', 'verification_status', 'publication_date'];
+        $headers = ['geo_level', 'state_name', 'state_code', 'lga_name', 'lga_code', 'ward_name', 'ward_code', 'polling_unit_name', 'polling_unit_code', 'election_year', 'registered_voters', 'registered_voters_male', 'registered_voters_female', 'average_registered_voters_per_polling_unit', 'published_polling_units', 'source_name', 'source_url', 'source_ref', 'verification_status', 'publication_date'];
         try {
             $content = $format === 'xlsx' ? CsvService::toXlsx($rows, $headers) : CsvService::toCsv($rows, $headers);
         } catch (\Throwable $e) {
@@ -619,15 +629,34 @@ class InecStatsController extends Controller
             $level = InecVoterStatsService::normalizeLevel((string)($row['geo_level'] ?? $row['level'] ?? $meta['geo_level']));
             $year = (int)($row['election_year'] ?? $meta['election_year']);
             $value = InecVoterStatsService::parseRegisteredVoters($row['registered_voters'] ?? $row['registered_voter'] ?? $row['voters'] ?? $row['total_registered_voters'] ?? null);
+            $male = InecVoterStatsService::parseRegisteredVoters($row['registered_voters_male'] ?? $row['male_registered_voters'] ?? $row['male'] ?? null);
+            $female = InecVoterStatsService::parseRegisteredVoters($row['registered_voters_female'] ?? $row['female_registered_voters'] ?? $row['female'] ?? null);
+            $publishedPus = InecVoterStatsService::parseRegisteredVoters($row['published_polling_units'] ?? $row['polling_unit_count'] ?? null);
+            $averageRaw = $row['average_registered_voters_per_polling_unit'] ?? $row['average_voters_per_polling_unit'] ?? $row['average_per_polling_unit'] ?? null;
+            $average = null;
+            $averageError = null;
+            if ($averageRaw !== null && trim((string)$averageRaw) !== '') {
+                $averageNormalized = str_replace([',', ' '], '', trim((string)$averageRaw));
+                if (!is_numeric($averageNormalized) || (float)$averageNormalized < 0) {
+                    $averageError = 'average_registered_voters_per_polling_unit must be a non-negative number or blank.';
+                } else {
+                    $average = round((float)$averageNormalized, 2);
+                }
+            }
             $snapshot = $row;
+            $notesRaw = trim((string)($row['notes'] ?? $row['source_notes'] ?? ''));
             $entry = [
                 'geo_level' => $level,
                 'election_year' => $year,
                 'state_id' => null,'lga_id'=>null,'ward_id'=>null,'polling_unit_id'=>null,
                 'registered_voters' => $value['value'],
+                'registered_voters_male' => $male['value'],
+                'registered_voters_female' => $female['value'],
+                'average_registered_voters_per_polling_unit' => $average,
+                'published_polling_units' => $publishedPus['value'],
                 '_status' => 'matched',
                 '_reason' => null,
-                '_notes' => null,
+                '_notes' => $notesRaw !== '' ? mb_substr($notesRaw, 0, 500) : null,
                 '_mapping' => null,
                 '_snapshot' => $snapshot,
             ];
@@ -635,6 +664,27 @@ class InecStatsController extends Controller
             if (!in_array($level, InecVoterStatsService::LEVELS, true)) { $entry['_status']='invalid'; $entry['_reason']='Invalid geo_level.'; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue; }
             if ($year < 1999 || $year > 2100) { $entry['_status']='invalid'; $entry['_reason']='Invalid election_year.'; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue; }
             if (!$value['ok']) { $entry['_status']='invalid'; $entry['_reason']=$value['error']; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue; }
+            if (!$male['ok'] || !$female['ok']) {
+                $entry['_status']='invalid'; $entry['_reason']=$male['error'] ?? $female['error']; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            }
+            if (!$publishedPus['ok']) {
+                $entry['_status']='invalid'; $entry['_reason']=$publishedPus['error']; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            }
+            if ($averageError !== null) {
+                $entry['_status']='invalid'; $entry['_reason']=$averageError; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            }
+            if (($male['value'] === null) !== ($female['value'] === null)) {
+                $entry['_status']='invalid'; $entry['_reason']='Provide both male and female registered-voter figures, or neither.'; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            }
+            if ($male['value'] !== null && $female['value'] !== null && $value['value'] !== null
+                && (int)$male['value'] + (int)$female['value'] !== (int)$value['value']) {
+                $entry['_status']='invalid';
+                $entry['_reason']='Male + female registered voters (' . ((int)$male['value'] + (int)$female['value']) . ') does not equal registered_voters (' . (int)$value['value'] . ').';
+                $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            }
+            if ($entry['published_polling_units'] !== null && (int)$entry['published_polling_units'] <= 0) {
+                $entry['_status']='invalid'; $entry['_reason']='published_polling_units must be greater than zero when provided.'; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            }
 
             $geo = InecVoterStatsService::resolveGeo($row, $level);
             if (!empty($geo['error'])) {
@@ -722,16 +772,52 @@ class InecStatsController extends Controller
     {
         $year = (int)($meta['election_year'] ?? 0);
         $byState = [];
-        $counts = ['rows' => 0, 'with_value' => 0, 'missing_value' => 0, 'without_state' => 0];
+        $nationalPreview = null;
+        $nationalMale = null;
+        $nationalFemale = null;
+        $counts = [
+            'rows' => 0,
+            'with_value' => 0,
+            'missing_value' => 0,
+            'without_state' => 0,
+            'national_rows' => 0,
+            'duplicate_rows' => 0,
+        ];
         foreach ($rows as $row) {
             $status = $row['_status'] ?? 'invalid';
+            if ($status === 'duplicate') { $counts['duplicate_rows']++; continue; }
             if (!in_array($status, ['matched', 'missing'], true)) { continue; }
             $counts['rows']++;
+            if (($row['geo_level'] ?? '') === 'national') {
+                $counts['national_rows']++;
+                if ($row['registered_voters'] === null) {
+                    $counts['missing_value']++;
+                } else {
+                    $counts['with_value']++;
+                    $nationalPreview = ($nationalPreview ?? 0) + (int)$row['registered_voters'];
+                    if (($row['registered_voters_male'] ?? null) !== null) {
+                        $nationalMale = ($nationalMale ?? 0) + (int)$row['registered_voters_male'];
+                    }
+                    if (($row['registered_voters_female'] ?? null) !== null) {
+                        $nationalFemale = ($nationalFemale ?? 0) + (int)$row['registered_voters_female'];
+                    }
+                }
+                continue;
+            }
             if (empty($row['state_id'])) { $counts['without_state']++; continue; }
             if ($row['registered_voters'] === null) { $counts['missing_value']++; continue; }
             $counts['with_value']++;
             $sid = (int)$row['state_id'];
             $byState[$sid] = ($byState[$sid] ?? 0) + (int)$row['registered_voters'];
+        }
+
+        $allStates = Database::fetchAll('SELECT id, name FROM states ORDER BY name') ?: [];
+        $expectedStates = count($allStates);
+        $missingPreviewStates = [];
+        foreach ($allStates as $state) {
+            if (!array_key_exists((int)$state['id'], $byState)) {
+                $missingPreviewStates[] = (string)$state['name'];
+            }
         }
 
         $published = [];
@@ -761,14 +847,58 @@ class InecStatsController extends Controller
             }
         }
 
+        $publishedNational = null;
+        if ($year > 0) {
+            $nationalRecord = InecVoterStatsService::levelRecordForScope('national', 0, $year);
+            if ($nationalRecord && $nationalRecord['registered_voters'] !== null) {
+                $publishedNational = (int)$nationalRecord['registered_voters'];
+            }
+        }
+        $nationalDifference = ($publishedNational !== null && $nationalPreview !== null) ? $publishedNational - $nationalPreview : null;
+        if ($nationalDifference !== null && $nationalDifference !== 0) {
+            $conflicts[] = [
+                'level' => 'national',
+                'published_national_total' => $publishedNational,
+                'preview_total' => $nationalPreview,
+                'difference' => $nationalDifference,
+            ];
+        }
+
+        $previewStateSum = $byState !== [] ? array_sum($byState) : null;
+        $previewStateCount = count($byState);
+        $stateSumDifference = ($nationalPreview !== null && $previewStateSum !== null)
+            ? $nationalPreview - $previewStateSum : null;
+        if ($stateSumDifference !== null && $stateSumDifference !== 0) {
+            $conflicts[] = [
+                'level' => 'preview_national_vs_states',
+                'published_national_total' => $nationalPreview,
+                'preview_total' => $previewStateSum,
+                'difference' => $stateSumDifference,
+            ];
+        }
+        $previewGenderTotal = ($nationalMale !== null && $nationalFemale !== null) ? $nationalMale + $nationalFemale : null;
+        $previewGenderMatches = ($previewGenderTotal !== null && $nationalPreview !== null)
+            ? $previewGenderTotal === $nationalPreview : null;
+        if ($previewGenderMatches === false) {
+            $conflicts[] = [
+                'level' => 'preview_national_gender',
+                'published_national_total' => $nationalPreview,
+                'preview_total' => $previewGenderTotal,
+                'difference' => $nationalPreview - $previewGenderTotal,
+            ];
+        }
+
         $covered = count(array_intersect_key($byState, $published));
+        $internalConsistent = $stateSumDifference === null || $stateSumDifference === 0;
+        $allStatesWithNational = $previewStateCount === $expectedStates && $expectedStates > 0 && $nationalPreview !== null;
         if ($counts['rows'] === 0) {
             $status = 'no_rows';
         } elseif ($conflicts !== []) {
             $status = 'conflict';
         } elseif ($byState === []) {
             $status = 'no_comparable_values';
-        } elseif ($covered === count($byState)) {
+        } elseif ($internalConsistent && $counts['duplicate_rows'] === 0
+            && ($allStatesWithNational || ($covered === count($byState) && $published !== []))) {
             $status = 'consistent';
         } else {
             $status = 'partial';
@@ -777,8 +907,19 @@ class InecStatsController extends Controller
         return [
             'status' => $status,
             'election_year' => $year ?: null,
-            'preview_state_total' => $byState !== [] ? array_sum($byState) : null,
-            'states_with_preview_values' => count($byState),
+            'preview_state_total' => $previewStateSum,
+            'preview_states' => $previewStateCount,
+            'states_expected' => $expectedStates,
+            'states_missing_from_preview' => $missingPreviewStates,
+            'national_preview_total' => $nationalPreview,
+            'national_preview_male' => $nationalMale,
+            'national_preview_female' => $nationalFemale,
+            'national_preview_gender_total' => $previewGenderTotal,
+            'national_preview_gender_matches' => $previewGenderMatches,
+            'state_sum_difference_from_national' => $stateSumDifference,
+            'national_published_total' => $publishedNational,
+            'national_difference' => $nationalDifference,
+            'states_with_preview_values' => $previewStateCount,
             'states_with_published_totals' => count($published),
             'conflicts' => $conflicts,
             'counts' => $counts,

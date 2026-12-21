@@ -19,7 +19,7 @@ use Vts\Core\Database;
  */
 final class InecVoterStatsService
 {
-    public const LEVELS = ['state', 'lga', 'ward', 'polling_unit'];
+    public const LEVELS = ['national', 'state', 'lga', 'ward', 'polling_unit'];
     public const STATUSES = ['pending', 'verified', 'rejected'];
     public const MAPPING_STATUSES = ['mapped', 'ambiguous', 'unmatched', 'split', 'merged', 'renamed'];
     public const COVERAGE_LABEL = 'VTS record coverage vs official INEC registered voters (record coverage only; not turnout, support, or participation)';
@@ -73,6 +73,13 @@ final class InecVoterStatsService
     {
         $level = self::normalizeLevel($level);
         $result = ['level' => $level, 'state_id' => null, 'lga_id' => null, 'ward_id' => null, 'polling_unit_id' => null, 'matched_by' => null, 'error' => null];
+
+        // A national aggregate needs no geographical identifier. Lower levels
+        // must never be inferred from it.
+        if ($level === 'national') {
+            $result['matched_by'] = 'national';
+            return $result;
+        }
 
         $puCode = trim((string)($row['polling_unit_code'] ?? $row['pu_code'] ?? $row['code']
             ?? $row['source_identifier'] ?? $row['official_id'] ?? $row['official_code'] ?? $row['inec_code'] ?? ''));
@@ -480,16 +487,22 @@ final class InecVoterStatsService
     public static function levelRecordForScope(string $scope, int $id, int $year): ?array
     {
         $scope = self::normalizeLevel($scope);
-        if (!in_array($scope, ['state', 'lga', 'ward'], true)) { return null; }
-        $column = $scope . '_id';
-        return Database::fetch(
-            "SELECT id, geo_level, state_id, lga_id, ward_id, registered_voters, source_id, verification_status, updated_at
-               FROM inec_voter_statistics
-              WHERE geo_level = :lvl AND $column = :id AND election_year = :y
-                AND is_current = 1 AND verification_status = 'verified'
-              ORDER BY id DESC LIMIT 1",
-            ['lvl' => $scope, 'id' => $id, 'y' => $year]
-        );
+        if (!in_array($scope, ['national', 'state', 'lga', 'ward'], true)) { return null; }
+        $sql = "SELECT id, geo_level, state_id, lga_id, ward_id, polling_unit_id,
+                       registered_voters, registered_voters_male, registered_voters_female,
+                       average_registered_voters_per_polling_unit, published_polling_units,
+                       source_id, verification_status, updated_at
+                  FROM inec_voter_statistics
+                 WHERE geo_level = :lvl AND election_year = :y
+                   AND is_current = 1 AND verification_status = 'verified'";
+        $params = ['lvl' => $scope, 'y' => $year];
+        if ($scope === 'national') {
+            $sql .= ' AND state_id IS NULL AND lga_id IS NULL AND ward_id IS NULL AND polling_unit_id IS NULL';
+        } else {
+            $sql .= ' AND ' . $scope . '_id = :id';
+            $params['id'] = $id;
+        }
+        return Database::fetch($sql . ' ORDER BY id DESC LIMIT 1', $params);
     }
 
     /**
@@ -500,6 +513,29 @@ final class InecVoterStatsService
     public static function aggregateForScope(string $scope, int $id, int $year): array
     {
         $scope = self::normalizeLevel($scope);
+
+        // A verified national-level publication is the official national
+        // aggregate. Subnational figures are not derived from it.
+        if ($scope === 'national') {
+            $record = self::levelRecordForScope('national', 0, $year);
+            if ($record && $record['registered_voters'] !== null) {
+                $agg = self::puRollupForScope('national', 0, $year);
+                $agg['registered_voters'] = (int)$record['registered_voters'];
+                $agg['status'] = 'verified';
+                $agg['basis'] = 'national_level_record';
+                $agg['level_record'] = self::levelRecordEvidence($record);
+                $agg['states_with_records'] = (int)(Database::fetchColumn(
+                    "SELECT COUNT(*) FROM inec_voter_statistics
+                      WHERE geo_level = 'state' AND election_year = :y AND is_current = 1
+                        AND verification_status = 'verified' AND registered_voters IS NOT NULL",
+                    ['y' => $year]
+                ) ?? 0);
+                $agg['states_expected'] = (int)(Database::fetchColumn('SELECT COUNT(*) FROM states') ?? 0);
+                $agg['notes'] = 'Official national aggregate; subnational figures are separate and may be unavailable.';
+                return $agg;
+            }
+        }
+
         $agg = self::puRollupForScope($scope, $id, $year);
 
         if ($agg['registered_voters'] !== null || $scope === 'polling_unit') {
@@ -532,14 +568,24 @@ final class InecVoterStatsService
             $agg['registered_voters'] = (int)$record['registered_voters'];
             $agg['status'] = 'verified';
             $agg['basis'] = $scope . '_level_record';
-            $agg['level_record'] = [
-                'id' => (int)$record['id'],
-                'source_id' => $record['source_id'] !== null ? (int)$record['source_id'] : null,
-                'updated_at' => $record['updated_at'],
-            ];
+            $agg['level_record'] = self::levelRecordEvidence($record);
             $agg['notes'] = 'Official aggregate recorded at this level; lower-level polling-unit breakdown is unavailable or unverified.';
         }
         return $agg;
+    }
+
+    /** Public evidence fields for a verified record (no personal data). */
+    private static function levelRecordEvidence(array $record): array
+    {
+        return [
+            'id' => (int)$record['id'],
+            'source_id' => $record['source_id'] !== null ? (int)$record['source_id'] : null,
+            'updated_at' => $record['updated_at'],
+            'registered_voters_male' => $record['registered_voters_male'] !== null ? (int)$record['registered_voters_male'] : null,
+            'registered_voters_female' => $record['registered_voters_female'] !== null ? (int)$record['registered_voters_female'] : null,
+            'average_registered_voters_per_polling_unit' => $record['average_registered_voters_per_polling_unit'] !== null ? (float)$record['average_registered_voters_per_polling_unit'] : null,
+            'published_polling_units' => $record['published_polling_units'] !== null ? (int)$record['published_polling_units'] : null,
+        ];
     }
 
     /** Active VTS supporter records at a geography scope (all campaigns). */
@@ -619,6 +665,17 @@ final class InecVoterStatsService
     public static function latestSourceForScope(string $scope, int $id, int $year): ?array
     {
         $scope = self::normalizeLevel($scope);
+        if ($scope === 'national') {
+            $national = Database::fetch(
+                "SELECT src.id, src.source_name, src.source_url, src.source_ref, src.publication_date, src.verification_status, src.election_year
+                   FROM inec_voter_statistics ivs
+                   LEFT JOIN inec_data_sources src ON src.id = ivs.source_id
+                  WHERE ivs.geo_level = 'national' AND ivs.election_year = :y AND ivs.is_current = 1
+                  ORDER BY (ivs.verification_status='verified') DESC, ivs.updated_at DESC, ivs.id DESC LIMIT 1",
+                ['y' => $year]
+            );
+            if ($national) { return $national; }
+        }
         $params = ['y' => $year];
         $where = "ivs.geo_level='polling_unit' AND ivs.election_year=:y AND ivs.is_current=1";
         if ($scope === 'national') {
@@ -628,7 +685,7 @@ final class InecVoterStatsService
         elseif ($scope === 'lga') { $where .= ' AND l.id=:id'; $params['id'] = $id; }
         elseif ($scope === 'state') { $where .= ' AND s.id=:id'; $params['id'] = $id; }
         else return null;
-        return Database::fetch(
+        $puSource = Database::fetch(
             "SELECT src.id, src.source_name, src.source_url, src.source_ref, src.publication_date, src.verification_status, src.election_year
                FROM inec_voter_statistics ivs
                JOIN polling_units pu ON pu.id = ivs.polling_unit_id
@@ -640,6 +697,20 @@ final class InecVoterStatsService
               ORDER BY (ivs.verification_status='verified') DESC, ivs.updated_at DESC, ivs.id DESC LIMIT 1",
             $params
         );
+        if ($puSource) {
+            return $puSource;
+        }
+        if (in_array($scope, ['state', 'lga', 'ward'], true)) {
+            return Database::fetch(
+                "SELECT src.id, src.source_name, src.source_url, src.source_ref, src.publication_date, src.verification_status, src.election_year
+                   FROM inec_voter_statistics ivs
+                   LEFT JOIN inec_data_sources src ON src.id = ivs.source_id
+                  WHERE ivs.geo_level = :lvl AND ivs.$scope" . "_id = :id AND ivs.election_year = :y AND ivs.is_current = 1
+                  ORDER BY (ivs.verification_status='verified') DESC, ivs.updated_at DESC, ivs.id DESC LIMIT 1",
+                ['lvl' => $scope, 'id' => $id, 'y' => $year]
+            );
+        }
+        return null;
     }
 
     public static function electionYears(): array
@@ -677,13 +748,22 @@ final class InecVoterStatsService
         $states = Database::fetchAll('SELECT id, name, code FROM states ORDER BY name') ?: [];
 
         $stateRecords = [];
+        $stateGender = [];
+        $stateRowCounts = [];
         foreach (Database::fetchAll(
-            "SELECT state_id, registered_voters FROM inec_voter_statistics
+            "SELECT state_id, registered_voters, registered_voters_male, registered_voters_female
+               FROM inec_voter_statistics
               WHERE geo_level='state' AND election_year=:y AND is_current=1 AND verification_status='verified'",
             ['y' => $year]
         ) ?: [] as $row) {
             if ($row['state_id'] !== null) {
-                $stateRecords[(int)$row['state_id']] = $row['registered_voters'] !== null ? (int)$row['registered_voters'] : null;
+                $sid = (int)$row['state_id'];
+                $stateRecords[$sid] = $row['registered_voters'] !== null ? (int)$row['registered_voters'] : null;
+                $stateGender[$sid] = [
+                    'male' => $row['registered_voters_male'] !== null ? (int)$row['registered_voters_male'] : null,
+                    'female' => $row['registered_voters_female'] !== null ? (int)$row['registered_voters_female'] : null,
+                ];
+                $stateRowCounts[$sid] = ($stateRowCounts[$sid] ?? 0) + 1;
             }
         }
 
@@ -703,19 +783,65 @@ final class InecVoterStatsService
         }
 
         $nationalPu = self::puRollupForScope('national', 0, $year);
+        $nationalRecord = self::levelRecordForScope('national', 0, $year);
+        $nationalRecordValue = ($nationalRecord && $nationalRecord['registered_voters'] !== null)
+            ? (int)$nationalRecord['registered_voters'] : null;
+        $male = ($nationalRecord && $nationalRecord['registered_voters_male'] !== null) ? (int)$nationalRecord['registered_voters_male'] : null;
+        $female = ($nationalRecord && $nationalRecord['registered_voters_female'] !== null) ? (int)$nationalRecord['registered_voters_female'] : null;
+        $genderTotal = ($male !== null && $female !== null) ? $male + $female : null;
+        $genderDifference = ($genderTotal !== null && $nationalRecordValue !== null) ? $nationalRecordValue - $genderTotal : null;
+        $publishedPus = ($nationalRecord && $nationalRecord['published_polling_units'] !== null) ? (int)$nationalRecord['published_polling_units'] : null;
+        $vtsPus = (int)(Database::fetchColumn('SELECT COUNT(*) FROM polling_units') ?? 0);
+
         $rows = [];
         $missing = [];
         $conflicts = [];
         $stateOnly = [];
         $puOnly = [];
+        $stateGenderMismatches = [];
+        $stateGenderMissing = [];
+        $duplicateStateRecords = [];
+        foreach ($stateRowCounts as $sid => $count) {
+            if ($count > 1) {
+                $duplicateStateRecords[] = (string)(Database::fetchColumn('SELECT name FROM states WHERE id=:id', ['id' => $sid]) ?: $sid);
+            }
+        }
         $fct = null;
         $matched = 0;
+        $stateGenderMaleSum = 0;
+        $stateGenderFemaleSum = 0;
+        $stateGenderCount = 0;
 
         foreach ($states as $state) {
             $sid = (int)$state['id'];
             $published = array_key_exists($sid, $stateRecords) ? $stateRecords[$sid] : null;
             $rollup = $puRecords[$sid]['total'] ?? null;
             $difference = ($published !== null && $rollup !== null) ? $published - $rollup : null;
+            $gender = $stateGender[$sid] ?? ['male' => null, 'female' => null];
+            $stateGenderTotal = ($gender['male'] !== null && $gender['female'] !== null)
+                ? $gender['male'] + $gender['female'] : null;
+            $stateGenderDifference = ($published !== null && $stateGenderTotal !== null)
+                ? $published - $stateGenderTotal : null;
+            $stateGenderMatches = $stateGenderDifference === null ? null : $stateGenderDifference === 0;
+            if ($stateGenderMatches === false) {
+                $stateGenderMismatches[] = [
+                    'state_id' => $sid,
+                    'state' => $state['name'],
+                    'total' => $published,
+                    'male' => $gender['male'],
+                    'female' => $gender['female'],
+                    'gender_total' => $stateGenderTotal,
+                    'difference' => $stateGenderDifference,
+                ];
+            }
+            if ($published !== null && ($gender['male'] === null || $gender['female'] === null)) {
+                $stateGenderMissing[] = $state['name'];
+            }
+            if ($gender['male'] !== null && $gender['female'] !== null) {
+                $stateGenderMaleSum += $gender['male'];
+                $stateGenderFemaleSum += $gender['female'];
+                $stateGenderCount++;
+            }
 
             if ($published !== null && $rollup !== null) {
                 $status = $difference === 0 ? 'match' : 'mismatch';
@@ -738,6 +864,11 @@ final class InecVoterStatsService
                 'state' => $state['name'],
                 'code' => $state['code'],
                 'state_level_total' => $published,
+                'state_level_male' => $gender['male'],
+                'state_level_female' => $gender['female'],
+                'state_level_gender_total' => $stateGenderTotal,
+                'state_level_gender_difference' => $stateGenderDifference,
+                'state_gender_matches' => $stateGenderMatches,
                 'polling_unit_rollup' => $rollup,
                 'polling_unit_records' => $puRecords[$sid]['records'] ?? 0,
                 'difference' => $difference,
@@ -759,10 +890,19 @@ final class InecVoterStatsService
         $stateTotal = $stateCount > 0 ? $stateTotal : null;
 
         $nationalPuValue = $nationalPu['registered_voters'];
-        $baseline = $nationalPuValue ?? $stateTotal;
+        $baseline = $nationalRecordValue ?? $nationalPuValue ?? $stateTotal;
+        $benchmarkDifferenceNational = ($benchmark !== null && $nationalRecordValue !== null) ? $benchmark - $nationalRecordValue : null;
         $benchmarkDifferencePu = ($benchmark !== null && $nationalPuValue !== null) ? $benchmark - $nationalPuValue : null;
         $benchmarkDifferenceStates = ($benchmark !== null && $stateTotal !== null) ? $benchmark - $stateTotal : null;
         $benchmarkMatches = ($benchmark === null || $baseline === null) ? null : $benchmark === $baseline;
+        $stateTotalDifference = ($nationalRecordValue !== null && $stateTotal !== null) ? $nationalRecordValue - $stateTotal : null;
+        $stateTotalMatchesNational = $stateTotalDifference === null ? null : $stateTotalDifference === 0;
+        $stateGenderMaleTotal = $stateGenderCount > 0 ? $stateGenderMaleSum : null;
+        $stateGenderFemaleTotal = $stateGenderCount > 0 ? $stateGenderFemaleSum : null;
+        $stateGenderComplete = $stateCount > 0 && $stateGenderCount === $stateCount;
+        $stateGenderTotalsMatchNational = ($stateGenderComplete && $genderTotal !== null && $male !== null && $female !== null)
+            ? ($stateGenderMaleSum === $male && $stateGenderFemaleSum === $female)
+            : null;
 
         $duplicateCurrent = (int)(Database::fetchColumn(
             "SELECT COUNT(*) FROM (
@@ -773,12 +913,23 @@ final class InecVoterStatsService
             ['y' => $year]
         ) ?? 0);
 
-        $hasData = $stateCount > 0 || $nationalPuValue !== null;
+        $genderMismatch = $genderDifference !== null && $genderDifference !== 0;
+        $statesExpected = count($states);
+        $hasData = $stateCount > 0 || $nationalPuValue !== null || $nationalRecordValue !== null;
         if (!$hasData) {
             $status = 'not_available';
-        } elseif ($conflicts !== [] || $benchmarkMatches === false) {
+        } elseif ($conflicts !== []
+            || $benchmarkMatches === false
+            || $genderMismatch
+            || $stateTotalMatchesNational === false
+            || $stateGenderMismatches !== []
+            || $stateGenderTotalsMatchNational === false
+            || $duplicateStateRecords !== []) {
             $status = 'mismatch';
-        } elseif ($stateCount === count($states) && $nationalPuValue !== null && $duplicateCurrent === 0) {
+        } elseif ($stateCount === $statesExpected
+            && ($nationalRecordValue !== null || $nationalPuValue !== null)
+            && $stateTotalMatchesNational !== false
+            && $duplicateCurrent === 0) {
             $status = 'reconciled';
         } else {
             $status = 'partial';
@@ -792,19 +943,64 @@ final class InecVoterStatsService
             'benchmark_note' => $benchmark === null
                 ? 'No national benchmark supplied. A benchmark is only official after an INEC publication is registered and verified.'
                 : 'Caller-supplied benchmark; verify it against an official INEC publication before treating it as official.',
+            'national_total' => $nationalRecordValue,
             'national_polling_unit_rollup' => $nationalPuValue,
             'national_state_record_total' => $stateTotal,
+            'sum_of_states_and_fct' => $stateTotal,
+            'difference_from_national' => $stateTotalDifference,
             'national_state_records' => $stateCount,
-            'states_expected' => count($states),
+            'national_state_total_difference' => $stateTotalDifference,
+            'national_state_total_matches' => $stateTotalMatchesNational,
+            'national_record' => $nationalRecord ? [
+                'registered_voters' => $nationalRecordValue,
+                'registered_voters_male' => $male,
+                'registered_voters_female' => $female,
+                'average_registered_voters_per_polling_unit' => $nationalRecord['average_registered_voters_per_polling_unit'] !== null ? (float)$nationalRecord['average_registered_voters_per_polling_unit'] : null,
+                'published_polling_units' => $publishedPus,
+                'source_id' => $nationalRecord['source_id'] !== null ? (int)$nationalRecord['source_id'] : null,
+            ] : null,
+            'national_gender_male' => $male,
+            'national_gender_female' => $female,
+            'national_gender_total' => $genderTotal,
+            'national_gender_difference' => $genderDifference,
+            'national_gender_matches' => $genderDifference === null ? null : $genderDifference === 0,
+            'state_gender_male_total' => $stateGenderMaleTotal,
+            'state_gender_female_total' => $stateGenderFemaleTotal,
+            'state_gender_totals_match_national' => $stateGenderTotalsMatchNational,
+            'state_gender_mismatches' => $stateGenderMismatches,
+            'states_gender_missing' => $stateGenderMissing,
+            'gender_reconciliation' => [
+                'national_male' => $male,
+                'national_female' => $female,
+                'national_total_from_gender' => $genderTotal,
+                'national_difference' => $genderDifference,
+                'national_matches' => $genderDifference === null ? null : $genderDifference === 0,
+                'state_male_total' => $stateGenderMaleTotal,
+                'state_female_total' => $stateGenderFemaleTotal,
+                'states_with_gender' => $stateGenderCount,
+                'states_expected' => $statesExpected,
+                'state_totals_match_national' => $stateGenderTotalsMatchNational,
+                'state_mismatches' => $stateGenderMismatches,
+                'states_missing_gender' => $stateGenderMissing,
+            ],
+            'duplicate_state_records' => $duplicateStateRecords,
+            'duplicated_states' => $duplicateStateRecords,
+            'missing_states' => $missing,
+            'published_polling_units' => $publishedPus,
+            'vts_polling_units' => $vtsPus,
+            'polling_unit_coverage_difference' => $publishedPus !== null ? $publishedPus - $vtsPus : null,
+            'states_expected' => $statesExpected,
             'states_missing_records' => $missing,
             'states_matched' => $matched,
             'conflicts' => $conflicts,
             'state_only' => $stateOnly,
             'polling_unit_only' => $puOnly,
             'duplicate_current_records' => $duplicateCurrent,
+            'benchmark_difference_national_record' => $benchmarkDifferenceNational,
             'benchmark_difference_polling_unit_rollup' => $benchmarkDifferencePu,
             'benchmark_difference_state_records' => $benchmarkDifferenceStates,
             'benchmark_matches' => $benchmarkMatches,
+            'fct_total' => $fct['state_level_total'] ?? null,
             'fct' => $fct,
             'states' => $rows,
             'notes' => 'Reconciliation only compares records already stored and verified. Missing or conflicting figures are reported, never redistributed or silently corrected.',
@@ -854,11 +1050,26 @@ final class InecVoterStatsService
         }
 
         $reconciliation = self::reconciliation($year);
+        $nationalRecord = self::levelRecordForScope('national', 0, $year);
+        $male = ($nationalRecord && $nationalRecord['registered_voters_male'] !== null) ? (int)$nationalRecord['registered_voters_male'] : null;
+        $female = ($nationalRecord && $nationalRecord['registered_voters_female'] !== null) ? (int)$nationalRecord['registered_voters_female'] : null;
+        $publishedPus = ($nationalRecord && $nationalRecord['published_polling_units'] !== null) ? (int)$nationalRecord['published_polling_units'] : null;
         return [
             'election_year' => $year,
             'national_registered_voters' => $national['registered_voters'],
             'national_status' => $national['status'],
             'national_basis' => $national['basis'],
+            'national_registered_voters_male' => $male,
+            'national_registered_voters_female' => $female,
+            'national_gender_total' => ($male !== null && $female !== null) ? $male + $female : null,
+            'national_gender_matches' => ($male !== null && $female !== null && $national['registered_voters'] !== null)
+                ? (int)$national['registered_voters'] === $male + $female
+                : null,
+            'national_average_registered_voters_per_polling_unit' => ($nationalRecord && $nationalRecord['average_registered_voters_per_polling_unit'] !== null)
+                ? (float)$nationalRecord['average_registered_voters_per_polling_unit'] : null,
+            'published_polling_units' => $publishedPus,
+            'vts_polling_units' => $totalPu,
+            'polling_unit_coverage_difference' => $publishedPus !== null ? $publishedPus - $totalPu : null,
             'states_with_records' => $national['states_with_records'] ?? null,
             'states_covered' => (int)($geo['states'] ?? 0),
             'states_expected' => $statesExpected,

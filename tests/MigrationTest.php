@@ -70,6 +70,7 @@ final class MigrationTest extends TestCase
         $this->assertContains('0002_fk_and_index_completion', $names);
         $this->assertContains('0003_polling_unit_registered_voters', $names);
         $this->assertContains('0004_inec_voter_statistics', $names);
+        $this->assertContains('0005_inec_national_metadata', $names);
 
         $batches = \Vts\Core\Database::fetchAll('SELECT DISTINCT batch FROM migrations');
         $this->assertNotEmpty($batches);
@@ -98,6 +99,27 @@ final class MigrationTest extends TestCase
         $this->assertNotNull($column);
         $this->assertStringContainsString('unsigned', strtolower($column['column_type']));
         $this->assertSame('YES', $column['is_nullable']);
+    }
+
+    public function testNationalMetadataColumnsExist(): void
+    {
+        self::runMigrator();
+
+        foreach ([
+            'registered_voters_male',
+            'registered_voters_female',
+            'average_registered_voters_per_polling_unit',
+            'published_polling_units',
+        ] as $column) {
+            $count = (int) \Vts\Core\Database::fetchColumn(
+                "SELECT COUNT(*) FROM information_schema.columns
+                  WHERE table_schema = DATABASE()
+                    AND table_name = 'inec_voter_statistics'
+                    AND column_name = :c",
+                ['c' => $column]
+            );
+            $this->assertSame(1, $count, "inec_voter_statistics.$column must exist");
+        }
     }
 
     public function testRunnerIsIdempotent(): void

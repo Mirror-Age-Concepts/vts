@@ -1,8 +1,8 @@
 # Implementation Report — Geography & INEC Registered Voters Statistics
 
-**Date:** 2026-12-20  
+**Date:** 2026-12-21<br>
 **Stack:** Existing PHP 8 / MySQL MVC (no Node/Express rewrite)  
-**Status:** Implemented, validated in the guarded test database, and migrated to the live `vts_app` schema after backup. VTS-INEC.2 adds national reconciliation, exports, source archiving and import rollback; official 2023 data remains **blocked**.
+**Status:** Implemented, validated in the guarded test database, and migrated to the live `vts_app` schema after backup. VTS-INEC.2.2 imported and verified the official 2023 national and state/FCT aggregates from INEC's *Report of the 2023 General Election*; lower geographical levels remain pending. Classification: **PARTIALLY COMPLETE — OFFICIAL NATIONAL AND STATE DATA VERIFIED; LOWER GEOGRAPHICAL LEVELS PENDING.**
 
 ## 1. Objective
 
@@ -79,16 +79,25 @@ personal data is stored.
 
 ## 3. Official data status
 
-No official INEC dataset, URL, reference or publication file was supplied during this
-implementation. No voter-count figure was fabricated.
+Live `vts_app` now contains the verified official 2023 INEC national and state/FCT
+registered-voter aggregates from the *Report of the 2023 General Election* (INEC, February
+2024), Tables 8.8 and 8.9, with Table 3.2 polling-unit indicators stored separately.
 
 | Item | Status |
 | --- | --- |
-| Official sources registered in live DB (`vts_app`) | **0** — tables are present and empty. |
-| Official statistic records imported into live DB | **0**. |
-| Official-code mappings in live DB | **0**. |
-| Pending verification (live) | No official source/record is awaiting verification because none has been registered. The module is ready to accept official files and will mark them `pending` until verified. |
+| Official sources registered in live DB (`vts_app`) | **1 verified** — `inec_data_sources.id = 1`, *Report of the 2023 General Election*, 2023; PDF archived under `storage/inec-archive/` (SHA-256 `a1cd4a5538861faa73427836bf82df4a6cd9c5ea326c88d4136a4e6c3d10cdb1`, 17,422,886 bytes). |
+| Official statistic records imported into live DB | **38 verified current records** — 1 national (93,469,008) + 36 states + FCT (FCT 1,570,307); import ID 1 completed with 38 successful, 0 failed, 0 duplicates. |
+| Official-code mappings in live DB | **2** explicit rename mappings: `Akwa-Ibom → Akwa Ibom` (state 3) and `FCT → FCT Abuja` (state 37). |
+| Pending verification (live) | **0** — after preview/commit the source and 38 rows remained pending until explicit reviewer verification promoted them to `verified`. Reconciliation status is `reconciled` (state/FCT sum = national, gender totals reconcile, difference 0). |
+| Lower geographical levels (live) | **0 LGA / 0 ward / 0 polling-unit** registered-voter records; no official 2023 lower-level dataset located. Published polling units 176,846 vs VTS 175,673 (difference 1,173) remains a coverage indicator only. |
 | Test fixtures | Synthetic records only, created and removed inside `vts_test`; they are not official INEC data. |
+
+The primary `wp1.inecnigeria.org` source URL was NXDOMAIN on 2026-12-21; the unmodified
+official PDF was recovered from the Wayback Machine archived copy of the exact official INEC
+path (`20240327052019`) and its provenance documented. Table 8.13 PVC collection figures
+were excluded and no lower-level figures were inferred. Full evidence, all 37 state rows,
+Phase 6 investigation and machine-readable report are in
+`docs/modernization/inec-2023-registered-voters.md`.
 
 A full backup was created before migration:
 `C:\Users\mirro\AppData\Local\Temp\opencode\vts_app_backup_20261220_163304.sql` (17,036,654 bytes).
@@ -98,15 +107,20 @@ Migration `0004_inec_voter_statistics` was then applied to `vts_app` as batch 3 
 ## 4. Validation performed
 
 - PHP syntax: all changed PHP files passed `php -l`.
-- Full suite: `php tests/run.php` → **OK (85 tests, 303 assertions)**.
+- Full suite: `php tests/run.php` → **OK (90 tests, 356 assertions)**.
 - Guarded test schema rebuilt with **49 tables**.
 - Migration runner executed by `MigrationTest` against `vts_test`; ledger includes
-  `0001`–`0004`, including `0004_inec_voter_statistics`. A second run reports
-  **Nothing to migrate.** A direct follow-up `php scripts/migrate.php --database=vts_test`
-  also reported **Nothing to migrate.**
+  `0001`–`0005`, including `0004_inec_voter_statistics` and
+  `0005_inec_national_metadata`. A second run reports **Nothing to migrate.** A direct
+  `php scripts/migrate.php --database=vts_test --dry-run` also reported **Nothing to
+  migrate.**
 - Live `vts_app` migration: `0004_inec_voter_statistics` applied in batch 3; table count
   increased from 47 to 50; unique constraint `uq_ivs_current_geo` verified; source/stat/mapping
-  tables all contain 0 rows; second run reported **Nothing to migrate.**
+  tables initially contained 0 rows; second run reported **Nothing to migrate.**
+- Live `vts_app` migration: `0005_inec_national_metadata` applied in batch 4 on 2026-12-21
+  12:37:54 after backup `vts_app_backup_pre_0005_20261221_123743.sql` (17,047,703 bytes); the
+  four national indicator columns verified; `php scripts/migrate.php --dry-run` reported
+  **Nothing to migrate.**
 - Live and canonical test schemas now contain the same table set (no missing/extra tables).
 - New coverage: schema/constraints, blank-vs-zero parsing, official PU-code matching,
   hierarchy mismatch rejection, official-code mapping fallback, history supersede,
@@ -114,11 +128,19 @@ Migration `0004_inec_voter_statistics` was then applied to `vts_app` as batch 3 
   export/JSON parsing round-trips, checksum-keyed archive immutability, source verification
   guards, national/state fallback with FCT reconciliation, conflict reporting without
   altering figures, import rollback restoration, polling-unit mirror consistency,
+  national-level aggregate precedence, gender-breakdown reconciliation, polling-unit
+  coverage indicators, preview notes/discrepancy checks, all-state reconciled behavior,
   migration ledger, and read-only route/role contracts.
-- Mobile TypeScript: `npx -p typescript@5.9.3 tsc --noEmit -p tsconfig.json` → exit 0.
-- Live read-only smoke against `vts_app`: summary returned 0 records,
-  `states_covered=0/37`, FCT not covered, reconciliation `not_available`, XLSX round-trip OK.
-  No live write was performed.
+- Mobile TypeScript: `npx --yes -p typescript@5.9.3 tsc --noEmit -p tsconfig.json` → exit 0.
+- Live validation against `vts_app` (`validate_live_inec.py`): login OK; source 1 PDF archive
+  OK; DB counts national 1 verified + state 37 verified; 2 rename mappings; source
+  totals 93,469,008 / male 49,054,162 / female 44,414,846 / published PUs 176,846;
+  reconciliation status `reconciled` with zero total and gender difference; LGA API returns
+  no data; mobile bootstrap has 37 states; import report 38 rows; CSV export 39 lines; web
+  pages render verified data — **LIVE VALIDATION OK**.
+- Pre-import backup:
+  `C:\Users\mirro\AppData\Local\Temp\opencode\vts_app_backup_pre_2023_import_20261221.sql`
+  (34,100,036 bytes).
 - Non-blocking harness warning only: `session_regenerate_id()` after PHPUnit output in
   existing auth tests. Production header behavior is unaffected.
 
@@ -135,21 +157,41 @@ Migration `0004_inec_voter_statistics` was then applied to `vts_app` as batch 3 
 
 ## 6. Remaining gate
 
-1. Register the official INEC source(s) with URL/reference and election year.
-2. Import official files, review the preview, then verify the source/rows.
-3. Confirm aggregate and coverage output in Geography and the mobile read-only navigator.
+1. Acquire and verify official INEC 2023 LGA, ward and polling-unit registered-voter
+   datasets through the same archive → source registration → preview → commit → explicit
+   reviewer verification workflow. No lower-level figures may be derived from the verified
+   national/state totals.
+2. Investigate the 1,173 polling-unit coverage difference between the 176,846 published in
+   Table 3.2 and the 175,673 polling units in VTS as a separate geography maintenance task.
+3. Re-check the archived PDF checksum if the primary `wp1.inecnigeria.org` host is restored.
 
-## 7. VTS-INEC.2 official data acquisition
+## 7. VTS-INEC.2.2 official 2023 national and state data
 
-**Classification: BLOCKED — OFFICIAL DATA SOURCE OR VERIFICATION REQUIREMENT NOT SATISFIED.**
+**Classification: PARTIALLY COMPLETE — OFFICIAL NATIONAL AND STATE DATA VERIFIED; LOWER
+GEOGRAPHICAL LEVELS PENDING.**
 
-No official INEC 2023 registered-voter dataset was acquired. The INEC portal, Resources
-Hub, PVC statistics page, voter-education page and INEC newspaper searches were checked;
-the PVC page is collection data (excluded), and the newspaper had no result for
-93,469,008. Web search was unavailable (HTTP 402), and the INEC catalogue is
-client-rendered. No file was downloaded, no checksum exists, and no figure was imported.
-The commonly reported 93,469,008 total remains unverified and is never treated as
-official.
+The earlier VTS-INEC.2.1 block was resolved by recovering the official *Report of the 2023
+General Election* (INEC, February 2024), not the previously attempted Activity Report. The
+primary `wp1` URL was NXDOMAIN on 2026-12-21; the unmodified PDF (17,422,886 bytes, 526
+pages, SHA-256 `a1cd4a5538861faa73427836bf82df4a6cd9c5ea326c88d4136a4e6c3d10cdb1`) was
+recovered from the Wayback archived copy of the exact official INEC path and archived with
+provenance under `storage/inec-archive/`.
 
-Full evidence, limitations, migration/import/rollback instructions and the machine-readable
-report are in `docs/modernization/inec-2023-registered-voters.md`.
+- Tables 8.8 (printed pp. 112–113) and 8.9 (printed pp. 114–115) were extracted and
+  reconciled: national 93,469,008; male 49,054,162; female 44,414,846; all 37 state/FCT
+  gender rows match their totals; state/FCT sum equals national with difference 0.
+- Table 3.2 (printed pp. 29–30) state/FCT polling-unit counts and averages sum to 176,846
+  and 529 and are stored only as coverage indicators.
+- Import ID 1 contains 38 verified rows (1 national + 37 state/FCT) and 2 explicit rename
+  mappings (`Akwa-Ibom → Akwa Ibom`, `FCT → FCT Abuja`). Live reconciliation status is
+  `reconciled`.
+- Web dashboard, APIs, CSV export and mobile read-only navigation display the verified
+  2023 data; LGA/ward/PU APIs return unavailable/no data.
+- Phase 6 examination of the full 526-page report, RAC directories, the live 293-resource
+  INEC catalogue, the national PU distribution document, the 2021 voter-access discussion
+  paper and the CVR polling-unit locator found no official 2023 LGA/ward/PU registered-voter
+  totals. Lower-level coverage remains **0 of 777 LGAs, 0 of 8,764 wards and 0 of 175,673
+  polling units**.
+
+Full evidence, all 37 state rows, Phase 6 findings, migration/rollback instructions and the
+machine-readable report are in `docs/modernization/inec-2023-registered-voters.md`.
