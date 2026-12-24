@@ -1,0 +1,128 @@
+﻿{
+  "task": "VTS-INEC.3",
+  "title": "INEC 2023 Historical Geographical Hierarchy Reconstruction and Registered Voter Statistics Data Build",
+  "generated_at": "2026-12-22T00:00:00Z",
+  "final_classification": "C PARTIALLY COMPLETE — GEOGRAPHICAL STRUCTURE VERIFIED; LOWER-LEVEL VOTER STATISTICS UNAVAILABLE",
+  "baseline_preserved": {
+    "vts_inec_2_2_national": 93469008,
+    "vts_inec_2_2_male": 49054162,
+    "vts_inec_2_2_female": 44414846,
+    "vts_inec_2_2_fct": 1570307,
+    "states_verified": 37,
+    "verified_records": 38,
+    "national_state_difference": 0,
+    "source_id": 1,
+    "import_id": 1,
+    "migrations_preserved": ["0004_inec_voter_statistics", "0005_inec_national_metadata"],
+    "live_vts_geography_unchanged": {
+      "states": 37,
+      "lgas": 777,
+      "wards": 8764,
+      "polling_units": 175673,
+      "note": "No live polling-unit directory rows were modified. 175,673 remains unchanged pending explicit approval."
+    }
+  },
+  "official_2023_geography_source": {
+    "file": "database/inec/inec_polling_units.csv",
+    "publisher": "Independent National Electoral Commission (INEC)",
+    "election_year": 2023,
+    "election_reference": "2023 Nigerian General Election",
+    "format": "CSV",
+    "bytes": 30922210,
+    "sha256": "02dc816349ad3d0f8aa8d66e6db3b444640f7fab9494aa65544e194056a72ef6",
+    "git_history": "present in repository history (6b39953e/a9786acc); treated as official 2023 register candidate requiring provenance/archive record",
+    "parser_note": "Parsed with fgetcsv escape disabled (escape='') to avoid backslash corruption; full-file parse verified: 176,846 data rows, 0 malformed widths, 0 empty key/name fields.",
+    "columns": [",state,lg,ward,state_code,lg_code,ward_code,pu_code,code,location,ward_des,lg_des,senatorial,house_of_rep"],
+    "code_format": "SS/LL/WW/PPP (official INEC numeric codes preserved verbatim)"
+  },
+  "official_geography_reconstruction": {
+    "hierarchy": "Nigeria -> State -> LGA -> Ward/RA -> Polling Unit",
+    "national": 1,
+    "states": 37,
+    "lgas": 774,
+    "wards_unique_state_lga_ward_code": 8809,
+    "polling_units": 176846,
+    "full_codes_unique": true,
+    "component_codes_valid": true,
+    "state_codes": "01-37",
+    "per_state_pu_counts_match_table_3_2": true,
+    "table_3_2_reference": "INEC Report of the 2023 General Election, Table 3.2 (pp. 29-30); coverage indicator only, not voter counts",
+    "notes": [
+      "Geography units are not registered-voter counts.",
+      "Official state/LGA/ward/PU codes and names preserved separately from live VTS geography.",
+      "State labels are lowercase in source (including fct); mapped to VTS naming by explicit alias evidence."
+    ]
+  },
+  "mapping_and_reconciliation": {
+    "storage": "Separate historical register tables (inec_geo_versions/inec_geo_units/inec_geo_unit_mappings); live states/lgas/wards/polling_units not modified.",
+    "state_mapping": {"exact": 36, "renamed": 1, "unresolved": 0, "renamed_detail": "fct -> FCT Abuja"},
+    "lga_mapping": {"expected_exact": 727, "expected_renamed": 46, "expected_merged_review": 1, "notes": ["Osun ayedaade mapped by documented alias to VTS Aiyedaade.", "Rivers Obio/Akpor has populated canonical VTS LGA (id 718, 15 wards) and duplicate empty VTS LGA (id 22, 0 wards); mapping requires manual approval/evidence (merged/renamed-to-canonical depending review)."]},
+    "ward_mapping": {"duplicate_official_name_groups": 12, "duplicate_name_groups_target_single_vts_ward": 12, "official_ward_name_groups_absent_from_vts": 29, "policy": "Official ward records preserved by official (state_code,lg_code,ward_code); duplicate-name groups mapped as merged requiring manual approval; absent groups unresolved (no fabricated VTS target)."},
+    "polling_unit_mapping": {"official_codes_exact_in_live_vts": 175673, "official_codes_missing_from_live_vts": 1173, "vts_codes_not_in_official_register": 0},
+    "vts_only_lgas_detected": [
+      {"id": 16, "state": "Oyo", "name": "Iwo", "wards": 0, "pus": 0},
+      {"id": 18, "state": "Kano", "name": "Nassarawa", "wards": 0, "pus": 0, "canonical_candidate": {"id": 422, "name": "Nasarawa", "wards": 11, "pus": 817}},
+      {"id": 22, "state": "Rivers", "name": "Obio-Akpor", "wards": 0, "pus": 0, "canonical_candidate": {"id": 718, "name": "Obio/Akpor", "wards": 15, "pus": 1211}}
+    ],
+    "missing_official_pu_codes_by_state": {"Plateau": 1032, "Zamfara": 126, "Yobe": 5, "Bauchi": 4, "Kebbi": 4, "Sokoto": 2},
+    "difference_176846_minus_175673": 1173,
+    "live_directory_change_applied": false,
+    "manual_approval_required_for": ["renamed", "merged", "split", "relocated", "reassigned", "unresolved"]
+  },
+  "lower_level_registered_voter_statistics": {
+    "official_2023_state_statistics": "verified (VTS-INEC.2.2 baseline)",
+    "official_2023_lga_statistics_found": false,
+    "official_2023_ward_statistics_found": false,
+    "official_2023_polling_unit_statistics_found": false,
+    "investigation": {
+      "inec_resources_catalogue_reviewed": true,
+      "inec_report_2023_reviewed": true,
+      "cvr_locator_reviewed": true,
+      "cvr_locator_result": "interactive PU locator only; no downloadable 2023 registered-voter totals",
+      "websearch_status": "unavailable/blocked in session (HTTP 402; bot-challenge/503 on public mirrors)",
+      "conclusion": "No official 2023 LGA/ward/PU registered-voter dataset located. No lower-level figures fabricated, inferred, or derived from state/national totals."
+    }
+  },
+  "implementation": {
+    "schema": [
+      "database/18_inec_historical_geography.sql",
+      "database/migrations/0006_inec_historical_geography.sql",
+      "database/load-order.php (includes 18_inec_historical_geography.sql)"
+    ],
+    "service": "app/services/InecHistoricalGeographyService.php",
+    "controller": "app/controllers/InecHistoricalGeographyController.php",
+    "routes": "app/routes.php",
+    "web_view": "app/views/geography/inec_geography.php",
+    "mobile": ["app/geography.tsx", "src/api/vts.ts"],
+    "tests": ["tests/InecHistoricalGeographyTest.php", "tests/MigrationTest.php (updated for 0006)"],
+    "features": [
+      "streaming CSV parse with escape-disabled fgetcsv",
+      "official code/name preservation",
+      "preview + checksum duplicate/idempotency detection",
+      "mapping generation with evidence",
+      "manual approval gate for ambiguous/non-exact mappings",
+      "verify/rollback/audit",
+      "reconciliation against live VTS and published Table 3.2 PU coverage indicators",
+      "read-only mobile/web summary"
+    ]
+  },
+  "validation": {
+    "php_syntax": "pass for changed PHP files (service/controller/view/tests/routes checked)",
+    "phpunit_focused": "not completed in this session because local MySQL (127.0.0.1:3306) was unavailable after server restart; last focused run reached approval step and exposed a test-fixture user-id issue which was fixed in tests/InecHistoricalGeographyTest.php",
+    "full_php_tests": "not run (MySQL unavailable)",
+    "migration_test": "updated for 0006; not executed (MySQL unavailable)",
+    "typescript_mobile": "not executed (no tsc binary found in node_modules); mobile changes are minimal/read-only API wiring",
+    "live_import": "not performed (no destructive/live DB changes; MySQL unavailable; requires fresh backup + explicit authorization)"
+  },
+  "blocking_conditions": [
+    "No official 2023 LGA/ward/PU registered-voter dataset located.",
+    "Local MySQL unavailable during final test execution in this session (127.0.0.1:3306 connection refused).",
+    "Live import of historical geography not executed; requires fresh backup and explicit authorization."
+  ],
+  "required_next_actions": [
+    "Start MySQL and run php tests/run.php (full suite) including MigrationTest and InecHistoricalGeographyTest.",
+    "Create fresh vts_app backup, apply migration 0006 in controlled window, register/archive official CSV source provenance, preview+commit historical geography register, review/approve ambiguous mappings, verify version.",
+    "Do not apply the 1,173-PU live-directory difference without explicit approval; handle as separate geography maintenance investigation.",
+    "If INEC publishes official 2023 LGA/ward/PU registered-voter totals, import through same provenance/preview/approval workflow; otherwise keep lower-level voter stats pending."
+  ]
+}

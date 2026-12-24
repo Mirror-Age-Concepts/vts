@@ -686,6 +686,15 @@ Final checks performed on 2026-12-21:
 }
 ```
 
+## VTS-INEC.3 update (2023 historical geography)
+
+**Classification (geography): C - PARTIALLY COMPLETE (geographical structure verified; lower-level voter statistics unavailable).**
+
+- Official 2023 geography register reconstructed from `database/inec/inec_polling_units.csv` (SHA-256 `02dc816349ad3d0f8aa8d66e6db3b444640f7fab9494aa65544e194056a72ef6`, 30,922,210 bytes): 176,846 PUs / 8,809 wards / 774 LGAs / 37 states+FCT. Per-state PU counts match INEC 2023 report Table 3.2 exactly (coverage indicator only).
+- Historical geography is stored separately (`inec_geo_versions/inec_geo_units/inec_geo_unit_mappings`, migration `0006_inec_historical_geography.sql`). Live VTS geography was not changed (175,673 PUs remain).
+- Mapping outcome: 175,673 official PU codes match live VTS exactly; 1,173 official codes missing from live VTS (Plateau 1,032; Zamfara 126; Yobe 5; Bauchi 4; Kebbi 4; Sokoto 2); 0 VTS-only PU codes. 3 VTS-only empty LGAs identified (Oyo/Iwo id 16, Kano/Nassarawa id 18, Rivers/Obio-Akpor id 22). Ambiguous mappings require manual approval.
+- No official 2023 LGA/ward/polling-unit registered-voter totals were located. No lower-level voter figures were fabricated or derived. See `docs/modernization/inec-2023-historical-geography.md` and `docs/modernization/inec-2023-historical-geography-report.json`.
+
 ## Related documentation
 
 - `docs/modernization/inec-voter-statistics.md` — module architecture, schema, APIs and

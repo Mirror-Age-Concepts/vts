@@ -54,4 +54,8 @@ return [
 
     // INEC registered voter statistics (aggregate-only, provenance + history)
     '17_inec_voter_statistics.sql',
+    // INEC historical election geography register (geography only, not voter counts)
+    '18_inec_historical_geography.sql',
+    // INEC 2027 dataset/version registry + sync logs (aggregate-only)
+    '19_inec_2027_datasets_sync.sql',
 ];

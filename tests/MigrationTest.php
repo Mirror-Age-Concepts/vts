@@ -71,6 +71,8 @@ final class MigrationTest extends TestCase
         $this->assertContains('0003_polling_unit_registered_voters', $names);
         $this->assertContains('0004_inec_voter_statistics', $names);
         $this->assertContains('0005_inec_national_metadata', $names);
+        $this->assertContains('0006_inec_historical_geography', $names);
+        $this->assertContains('0007_inec_2027_datasets_sync', $names);
 
         $batches = \Vts\Core\Database::fetchAll('SELECT DISTINCT batch FROM migrations');
         $this->assertNotEmpty($batches);
@@ -116,6 +118,43 @@ final class MigrationTest extends TestCase
                   WHERE table_schema = DATABASE()
                     AND table_name = 'inec_voter_statistics'
                     AND column_name = :c",
+                ['c' => $column]
+            );
+            $this->assertSame(1, $count, "inec_voter_statistics.$column must exist");
+        }
+    }
+
+    public function testHistoricalGeographyTablesExist(): void
+    {
+        self::runMigrator();
+
+        foreach (['inec_geo_versions', 'inec_geo_units', 'inec_geo_unit_mappings'] as $table) {
+            $count = (int) \Vts\Core\Database::fetchColumn(
+                "SELECT COUNT(*) FROM information_schema.tables
+                  WHERE table_schema = DATABASE() AND table_name = :t",
+                ['t' => $table]
+            );
+            $this->assertSame(1, $count, "table $table must exist");
+        }
+    }
+
+    public function testInec2027DatasetSyncTablesAndAgeColumnsExist(): void
+    {
+        self::runMigrator();
+
+        foreach (['inec_election_datasets', 'inec_source_registry', 'inec_sync_runs'] as $table) {
+            $count = (int) \Vts\Core\Database::fetchColumn(
+                "SELECT COUNT(*) FROM information_schema.tables
+                  WHERE table_schema = DATABASE() AND table_name = :t",
+                ['t' => $table]
+            );
+            $this->assertSame(1, $count, "table $table must exist");
+        }
+
+        foreach (['age_18_34', 'age_35_49', 'age_50_69', 'age_70_plus', 'dataset_id'] as $column) {
+            $count = (int) \Vts\Core\Database::fetchColumn(
+                "SELECT COUNT(*) FROM information_schema.columns
+                  WHERE table_schema = DATABASE() AND table_name = 'inec_voter_statistics' AND column_name = :c",
                 ['c' => $column]
             );
             $this->assertSame(1, $count, "inec_voter_statistics.$column must exist");

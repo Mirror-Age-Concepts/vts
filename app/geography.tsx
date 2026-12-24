@@ -28,6 +28,10 @@ export default function GeographyScreen() {
   const [selected, setSelected] = useState<Item | null>(null);
   const [stat, setStat] = useState<any>(null);
   const [national, setNational] = useState<any>(null);
+  const [historical, setHistorical] = useState<any>(null);
+  const [comparison, setComparison] = useState<any>(null);
+  const [demographics, setDemographics] = useState<any>(null);
+  const [stateRanking, setStateRanking] = useState<any>(null);
   const [stale, setStale] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -45,7 +49,13 @@ export default function GeographyScreen() {
         setLevel({ scope: 'state', label: 'States', items: boot.states || [] });
         if (list[0]) {
           try { setNational(await vtsApi.national(list[0])); } catch { setNational(null); }
+          try { setHistorical(await vtsApi.historicalGeography(list[0])); } catch { setHistorical(null); }
+        } else {
+          try { setHistorical(await vtsApi.historicalGeography()); } catch { setHistorical(null); }
         }
+        try { setComparison(await vtsApi.comparison(2023, 2027)); } catch { setComparison(null); }
+        try { setDemographics(await vtsApi.demographics(list[0] || 2027)); } catch { setDemographics(null); }
+        try { setStateRanking(await vtsApi.stateAnalytics(list[0] || 2027, 2023)); } catch { setStateRanking(null); }
       } catch (e: any) {
         if (active) setError(e?.message || 'Could not load VTS geography.');
       } finally {
@@ -77,6 +87,7 @@ export default function GeographyScreen() {
     setYear(y);
     setStat(null);
     try { setNational(await vtsApi.national(y)); } catch { setNational(null); }
+    try { setHistorical(await vtsApi.historicalGeography(y)); } catch { setHistorical(null); }
     setStale(lastResponseWasStale());
   }
 
@@ -152,6 +163,63 @@ export default function GeographyScreen() {
         {national?.published_polling_units !== null && national?.published_polling_units !== undefined ? (
           <Text style={styles.muted}>Published polling units: {Number(national.published_polling_units).toLocaleString()} (coverage indicator)</Text>
         ) : null}
+        {national?.age_18_34 !== null && national?.age_18_34 !== undefined ? (
+          <Text style={styles.muted}>Age 18-34: {Number(national.age_18_34).toLocaleString()} · 35-49: {Number(national.age_35_49).toLocaleString()} · 50-69: {Number(national.age_50_69).toLocaleString()} · 70+: {Number(national.age_70_plus).toLocaleString()}</Text>
+        ) : null}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>2023 vs 2027 comparison</Text>
+        {!comparison?.national ? (
+          <Text style={styles.muted}>Comparison unavailable.</Text>
+        ) : (
+          <View style={styles.statGrid}>
+            <Text style={styles.muted}>2023: {comparison.national.base_registered_voters === null ? 'Pending' : Number(comparison.national.base_registered_voters).toLocaleString()} ({comparison.base?.national_status || 'unknown'})</Text>
+            <Text style={styles.muted}>2027: {comparison.national.compare_registered_voters === null ? 'Pending' : Number(comparison.national.compare_registered_voters).toLocaleString()} ({comparison.compare?.national_status || 'unknown'})</Text>
+            <Text style={styles.muted}>Difference: {comparison.national.difference === null ? 'Pending' : Number(comparison.national.difference).toLocaleString()} ({comparison.national.percent_change === null ? 'n/a' : `${comparison.national.percent_change}%`})</Text>
+            <Text style={styles.muted}>Reported/unverified figures must not be shown as official verified.</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Demographics{demographics?.election_year ? ` (${demographics.election_year})` : ''}</Text>
+        {!demographics ? <Text style={styles.muted}>Demographics unavailable.</Text> : (
+          <View style={styles.statGrid}>
+            <Text style={styles.muted}>Male: {demographics.gender?.male?.toLocaleString?.() ?? 'Pending'} ({demographics.gender?.male_percent ?? 'n/a'}%)</Text>
+            <Text style={styles.muted}>Female: {demographics.gender?.female?.toLocaleString?.() ?? 'Pending'} ({demographics.gender?.female_percent ?? 'n/a'}%)</Text>
+            {(demographics.age_groups || []).map((a:any) => <Text key={a.key} style={styles.muted}>{a.label}: {a.count?.toLocaleString?.() ?? 'Pending'} ({a.percent ?? 'n/a'}%)</Text>)}
+            <Text style={styles.muted}>{demographics.note}</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Top states (DB-backed){stateRanking?.election_year ? ` (${stateRanking.election_year})` : ''}</Text>
+        {!stateRanking?.rows?.length ? <Text style={styles.muted}>No state ranking available.</Text> : (
+          <View style={styles.statGrid}>
+            {stateRanking.rows.slice(0,10).map((r:any) => (
+              <Text key={r.state_id} style={styles.muted}>{r.rank}. {r.state} - {r.registered_voters?.toLocaleString?.() ?? 'Pending'} ({r.verification_status})</Text>
+            ))}
+            <Text style={styles.muted}>Pending/unverified rows are labeled; not official verified.</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Official historical geography{historical?.election_year ? ` (${historical.election_year})` : ''}</Text>
+        <Text style={styles.muted}>{historical?.coverage_label || 'Official election-year geography register only. Not a voter count.'}</Text>
+        {!historical?.available ? (
+          <Text style={styles.statLabel}>{historical?.message || 'No official historical geography register imported yet.'}</Text>
+        ) : (
+          <View style={styles.statGrid}>
+            <Text style={styles.statLabel}>Status: {historical.status}</Text>
+            <Text style={styles.muted}>PUs: {Number(historical.counts?.polling_unit || 0).toLocaleString()} · Wards: {Number(historical.counts?.ward || 0).toLocaleString()} · LGAs: {Number(historical.counts?.lga || 0).toLocaleString()} · States: {Number(historical.counts?.state || 0).toLocaleString()}</Text>
+            <Text style={styles.muted}>Mapped exact PUs: {Number(historical.reconciliation?.register_polling_units_mapped_exact || 0).toLocaleString()} · Unresolved: {Number(historical.reconciliation?.register_polling_units_unresolved || 0).toLocaleString()}</Text>
+            <Text style={styles.muted}>VTS-only PU codes: {Number(historical.reconciliation?.vts_only_polling_unit_codes || 0).toLocaleString()} · Unresolved ward groups: {Number(historical.reconciliation?.unresolved_ward_groups_count || 0).toLocaleString()}</Text>
+            <Text style={styles.muted}>Mappings needing approval: {Number(historical.requires_approval_total || 0).toLocaleString()}</Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.card}>

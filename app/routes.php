@@ -19,6 +19,7 @@ use Vts\Controllers\EventController;
 use Vts\Controllers\FieldActivityController;
 use Vts\Controllers\FollowupController;
 use Vts\Controllers\GeographyController;
+use Vts\Controllers\InecHistoricalGeographyController;
 use Vts\Controllers\InecStatsController;
 use Vts\Controllers\HomeController;
 use Vts\Controllers\ImportController;
@@ -108,6 +109,22 @@ $router->get('api/geography/inec/years', InecStatsController::class, 'apiYears')
 $router->get('api/geography/inec/sources', InecStatsController::class, 'apiSources');
 $router->get('api/geography/inec/summary', InecStatsController::class, 'apiSummary');
 $router->get('api/geography/inec/reconciliation', InecStatsController::class, 'apiReconciliation');
+$router->get('api/geography/inec/zones', InecStatsController::class, 'apiZones');
+$router->get('api/geography/inec/comparison', InecStatsController::class, 'apiComparison');
+$router->get('api/geography/inec/demographics', InecStatsController::class, 'apiDemographics');
+$router->get('api/geography/inec/state-analytics', InecStatsController::class, 'apiStateAnalytics');
+$router->get('api/geography/inec/map-data', InecStatsController::class, 'apiMapData');
+$router->get('api/geography/inec/state-ranking', InecStatsController::class, 'apiStateRanking');
+$router->get('api/geography/inec/source-status', InecStatsController::class, 'apiSourceStatus');
+$router->get('api/geography/inec/registry', InecStatsController::class, 'apiRegistry');
+$router->get('geography/inec-sources/registry', InecStatsController::class, 'sourceRegistry');
+$router->post('geography/inec-sources/registry/save', InecStatsController::class, 'saveRegistrySource');
+$router->post('geography/inec-sources/registry/seed', InecStatsController::class, 'seedRegistry');
+$router->post('geography/inec-sources/registry/{id}/toggle', InecStatsController::class, 'toggleRegistrySource');
+$router->post('geography/inec-sources/registry/{id}/test', InecStatsController::class, 'testRegistrySource');
+$router->post('geography/inec-sources/registry/{id}/check', InecStatsController::class, 'checkRegistrySource');
+$router->post('geography/inec-sources/registry/{id}/download', InecStatsController::class, 'downloadRegistryCandidate');
+$router->get('api/geography/inec/registry/{id}/runs', InecStatsController::class, 'registryRuns');
 $router->get('api/geography/inec/export', InecStatsController::class, 'apiExport');
 $router->get('api/geography/inec/imports/{id}', InecStatsController::class, 'apiImportReport');
 $router->get('api/geography/stats/national', InecStatsController::class, 'apiNational');
@@ -121,6 +138,21 @@ $router->get('api/geography/coverage/ward/{id}', InecStatsController::class, 'ap
 $router->get('api/geography/coverage/polling-unit/{id}', InecStatsController::class, 'apiCoveragePollingUnit');
 $router->get('api/geography/polling-units/{id}', InecStatsController::class, 'apiPollingUnitDetail');
 $router->get('api/mobile/geography/bootstrap', InecStatsController::class, 'apiMobileBootstrap');
+
+// INEC historical election geography register (official codes; geography only, no voter counts)
+$router->get('geography/inec-geography', InecHistoricalGeographyController::class, 'index');
+$router->post('geography/inec-geography/import/preview', InecHistoricalGeographyController::class, 'previewImport');
+$router->post('geography/inec-geography/import/commit', InecHistoricalGeographyController::class, 'commitImport');
+$router->post('geography/inec-geography/versions/{id}/verify', InecHistoricalGeographyController::class, 'verifyVersion');
+$router->post('geography/inec-geography/versions/{id}/rollback', InecHistoricalGeographyController::class, 'rollbackVersion');
+$router->post('geography/inec-geography/mappings/{id}/approve', InecHistoricalGeographyController::class, 'approveMapping');
+$router->post('geography/inec-geography/mappings/bulk-approve', InecHistoricalGeographyController::class, 'bulkApprove');
+$router->get('api/geography/inec-geo/summary', InecHistoricalGeographyController::class, 'apiSummary');
+$router->get('api/geography/inec-geo/reconciliation', InecHistoricalGeographyController::class, 'apiReconciliation');
+$router->get('api/geography/inec-geo/versions', InecHistoricalGeographyController::class, 'apiVersions');
+$router->get('api/geography/inec-geo/units', InecHistoricalGeographyController::class, 'apiUnits');
+$router->get('api/geography/inec-geo/mappings', InecHistoricalGeographyController::class, 'apiMappings');
+$router->get('api/mobile/geography/historical', InecHistoricalGeographyController::class, 'apiMobileSummary');
 
 // ---------------------------------------------------------------------------
 // CAMPAIGNS & ASPIRANTS

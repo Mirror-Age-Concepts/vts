@@ -11,6 +11,7 @@ $canEdit = Auth::hasRole('super_admin', 'campaign_director', 'data_manager');
     <label class="small text-muted mb-0" for="inecYearSelect">Election year</label>
     <select id="inecYearSelect" class="form-select form-select-sm" style="width:auto;min-width:110px"><option value="">No verified data</option></select>
     <a class="btn btn-sm btn-outline-primary" href="<?= e(url('geography/inec-stats')) ?>">INEC Data Management</a>
+    <a class="btn btn-sm btn-outline-secondary" href="<?= e(url('geography/inec-geography')) ?>">2023 Historical Geography</a>
   </div>
 </div>
 <div class="vts-card mb-3">

@@ -24,6 +24,13 @@ final class InecVoterStatsService
     public const MAPPING_STATUSES = ['mapped', 'ambiguous', 'unmatched', 'split', 'merged', 'renamed'];
     public const COVERAGE_LABEL = 'VTS record coverage vs official INEC registered voters (record coverage only; not turnout, support, or participation)';
 
+    private static function normKey(string $value): string
+    {
+        $v = mb_strtolower(trim($value));
+        $v = preg_replace('/[^a-z0-9]+/u', '', $v);
+        return (string)$v;
+    }
+
     public static function normalizeLevel(string $level): string
     {
         $level = strtolower(trim($level));
@@ -481,21 +488,28 @@ final class InecVoterStatsService
     }
 
     /**
-     * Verified current record stored directly at state/LGA/ward level.
-     * Used only when no verified polling-unit figure exists for the scope.
+     * Current record stored directly at state/LGA/ward/national level.
+     * Default is verified-only (preserves existing behavior). Pass verification='any_current'
+     * to include pending current records for display/analytics while keeping status labeled.
      */
-    public static function levelRecordForScope(string $scope, int $id, int $year): ?array
+    public static function levelRecordForScope(string $scope, int $id, int $year, string $verification = 'verified'): ?array
     {
         $scope = self::normalizeLevel($scope);
         if (!in_array($scope, ['national', 'state', 'lga', 'ward'], true)) { return null; }
         $sql = "SELECT id, geo_level, state_id, lga_id, ward_id, polling_unit_id,
                        registered_voters, registered_voters_male, registered_voters_female,
+                       age_18_34, age_35_49, age_50_69, age_70_plus,
                        average_registered_voters_per_polling_unit, published_polling_units,
                        source_id, verification_status, updated_at
                   FROM inec_voter_statistics
                  WHERE geo_level = :lvl AND election_year = :y
-                   AND is_current = 1 AND verification_status = 'verified'";
+                   AND is_current = 1";
         $params = ['lvl' => $scope, 'y' => $year];
+        if ($verification === 'verified') {
+            $sql .= " AND verification_status = 'verified'";
+        } elseif ($verification === 'pending') {
+            $sql .= " AND verification_status = 'pending'";
+        } // any_current: no verification filter
         if ($scope === 'national') {
             $sql .= ' AND state_id IS NULL AND lga_id IS NULL AND ward_id IS NULL AND polling_unit_id IS NULL';
         } else {
@@ -534,6 +548,24 @@ final class InecVoterStatsService
                 $agg['notes'] = 'Official national aggregate; subnational figures are separate and may be unavailable.';
                 return $agg;
             }
+            $record = self::levelRecordForScope('national', 0, $year, 'any_current');
+            if ($record && $record['registered_voters'] !== null) {
+                $agg = self::puRollupForScope('national', 0, $year);
+                $agg['registered_voters'] = (int)$record['registered_voters'];
+                $agg['status'] = ($record['verification_status'] ?? '') === 'verified' ? 'verified' : 'pending_verification';
+                $agg['basis'] = 'national_level_record';
+                $agg['verification_status'] = $record['verification_status'] ?? 'pending';
+                $agg['level_record'] = self::levelRecordEvidence($record);
+                $agg['states_with_records'] = (int)(Database::fetchColumn(
+                    "SELECT COUNT(*) FROM inec_voter_statistics
+                      WHERE geo_level = 'state' AND election_year = :y AND is_current = 1
+                        AND registered_voters IS NOT NULL",
+                    ['y' => $year]
+                ) ?? 0);
+                $agg['states_expected'] = (int)(Database::fetchColumn('SELECT COUNT(*) FROM states') ?? 0);
+                $agg['notes'] = 'National aggregate from current record (pending verification where labeled). Subnational figures may be unavailable.';
+                return $agg;
+            }
         }
 
         $agg = self::puRollupForScope($scope, $id, $year);
@@ -544,21 +576,25 @@ final class InecVoterStatsService
 
         if ($scope === 'national') {
             $stateRows = Database::fetch(
-                "SELECT SUM(registered_voters) AS total, COUNT(*) AS records
+                "SELECT SUM(registered_voters) AS total, COUNT(*) AS records,
+                        SUM(CASE WHEN verification_status='verified' THEN 1 ELSE 0 END) AS verified_records
                    FROM inec_voter_statistics
                   WHERE geo_level = 'state' AND election_year = :y AND is_current = 1
-                    AND verification_status = 'verified' AND registered_voters IS NOT NULL",
+                    AND registered_voters IS NOT NULL",
                 ['y' => $year]
             ) ?: [];
             $records = (int)($stateRows['records'] ?? 0);
             if ($records > 0) {
                 $expected = (int)(Database::fetchColumn('SELECT COUNT(*) FROM states') ?? 0);
+                $verifiedRecords = (int)($stateRows['verified_records'] ?? 0);
                 $agg['registered_voters'] = (int)($stateRows['total'] ?? 0);
-                $agg['status'] = $records >= $expected ? 'verified' : 'pending_verification';
+                $agg['status'] = ($records >= $expected && $verifiedRecords >= $expected) ? 'verified' : 'pending_verification';
                 $agg['basis'] = 'state_level_records';
                 $agg['states_with_records'] = $records;
                 $agg['states_expected'] = $expected;
-                $agg['notes'] = 'Sum of verified current state-level records; polling-unit data is incomplete or unavailable.';
+                $agg['notes'] = ($agg['status'] === 'verified')
+                    ? 'Sum of verified current state-level records; polling-unit data is incomplete or unavailable.'
+                    : 'Sum of current state-level records (includes pending/unverified rows). Pending figures are not externally verified.';
             }
             return $agg;
         }
@@ -570,6 +606,16 @@ final class InecVoterStatsService
             $agg['basis'] = $scope . '_level_record';
             $agg['level_record'] = self::levelRecordEvidence($record);
             $agg['notes'] = 'Official aggregate recorded at this level; lower-level polling-unit breakdown is unavailable or unverified.';
+        } else {
+            $record = self::levelRecordForScope($scope, $id, $year, 'any_current');
+            if ($record && $record['registered_voters'] !== null) {
+                $agg['registered_voters'] = (int)$record['registered_voters'];
+                $agg['status'] = ($record['verification_status'] ?? '') === 'verified' ? 'verified' : 'pending_verification';
+                $agg['basis'] = $scope . '_level_record';
+                $agg['verification_status'] = $record['verification_status'] ?? 'pending';
+                $agg['level_record'] = self::levelRecordEvidence($record);
+                $agg['notes'] = 'Current record at this level (pending external verification where labeled). Lower-level breakdown may be unavailable.';
+            }
         }
         return $agg;
     }
@@ -581,8 +627,13 @@ final class InecVoterStatsService
             'id' => (int)$record['id'],
             'source_id' => $record['source_id'] !== null ? (int)$record['source_id'] : null,
             'updated_at' => $record['updated_at'],
+            'verification_status' => $record['verification_status'] ?? null,
             'registered_voters_male' => $record['registered_voters_male'] !== null ? (int)$record['registered_voters_male'] : null,
             'registered_voters_female' => $record['registered_voters_female'] !== null ? (int)$record['registered_voters_female'] : null,
+            'age_18_34' => ($record['age_18_34'] ?? null) !== null ? (int)$record['age_18_34'] : null,
+            'age_35_49' => ($record['age_35_49'] ?? null) !== null ? (int)$record['age_35_49'] : null,
+            'age_50_69' => ($record['age_50_69'] ?? null) !== null ? (int)$record['age_50_69'] : null,
+            'age_70_plus' => ($record['age_70_plus'] ?? null) !== null ? (int)$record['age_70_plus'] : null,
             'average_registered_voters_per_polling_unit' => $record['average_registered_voters_per_polling_unit'] !== null ? (float)$record['average_registered_voters_per_polling_unit'] : null,
             'published_polling_units' => $record['published_polling_units'] !== null ? (int)$record['published_polling_units'] : null,
         ];
@@ -1050,21 +1101,44 @@ final class InecVoterStatsService
         }
 
         $reconciliation = self::reconciliation($year);
-        $nationalRecord = self::levelRecordForScope('national', 0, $year);
+        $nationalRecord = self::levelRecordForScope('national', 0, $year, 'any_current');
         $male = ($nationalRecord && $nationalRecord['registered_voters_male'] !== null) ? (int)$nationalRecord['registered_voters_male'] : null;
         $female = ($nationalRecord && $nationalRecord['registered_voters_female'] !== null) ? (int)$nationalRecord['registered_voters_female'] : null;
         $publishedPus = ($nationalRecord && $nationalRecord['published_polling_units'] !== null) ? (int)$nationalRecord['published_polling_units'] : null;
+        $age18_34 = ($nationalRecord && ($nationalRecord['age_18_34'] ?? null) !== null) ? (int)$nationalRecord['age_18_34'] : null;
+        $age35_49 = ($nationalRecord && ($nationalRecord['age_35_49'] ?? null) !== null) ? (int)$nationalRecord['age_35_49'] : null;
+        $age50_69 = ($nationalRecord && ($nationalRecord['age_50_69'] ?? null) !== null) ? (int)$nationalRecord['age_50_69'] : null;
+        $age70plus = ($nationalRecord && ($nationalRecord['age_70_plus'] ?? null) !== null) ? (int)$nationalRecord['age_70_plus'] : null;
+        $ageTotal = ($age18_34 !== null && $age35_49 !== null && $age50_69 !== null && $age70plus !== null)
+            ? ($age18_34 + $age35_49 + $age50_69 + $age70plus) : null;
+        $nationalRegistered = $national['registered_voters'];
+        $nationalStatus = $national['status'];
+        $nationalBasis = $national['basis'];
+        $nationalVerification = ($nationalRecord['verification_status'] ?? null);
+        if ($nationalRegistered === null && $nationalRecord && $nationalRecord['registered_voters'] !== null) {
+            $nationalRegistered = (int)$nationalRecord['registered_voters'];
+            $nationalStatus = ($nationalVerification === 'verified') ? 'verified' : 'pending_verification';
+            $nationalBasis = 'national_level_record';
+        }
         return [
             'election_year' => $year,
-            'national_registered_voters' => $national['registered_voters'],
-            'national_status' => $national['status'],
-            'national_basis' => $national['basis'],
+            'national_registered_voters' => $nationalRegistered,
+            'national_status' => $nationalStatus,
+            'national_basis' => $nationalBasis,
+            'national_verification_status' => $nationalVerification,
             'national_registered_voters_male' => $male,
             'national_registered_voters_female' => $female,
             'national_gender_total' => ($male !== null && $female !== null) ? $male + $female : null,
             'national_gender_matches' => ($male !== null && $female !== null && $national['registered_voters'] !== null)
                 ? (int)$national['registered_voters'] === $male + $female
                 : null,
+            'age_18_34' => $age18_34,
+            'age_35_49' => $age35_49,
+            'age_50_69' => $age50_69,
+            'age_70_plus' => $age70plus,
+            'age_total' => $ageTotal,
+            'age_matches' => ($ageTotal !== null && $national['registered_voters'] !== null)
+                ? (int)$national['registered_voters'] === $ageTotal : null,
             'national_average_registered_voters_per_polling_unit' => ($nationalRecord && $nationalRecord['average_registered_voters_per_polling_unit'] !== null)
                 ? (float)$nationalRecord['average_registered_voters_per_polling_unit'] : null,
             'published_polling_units' => $publishedPus,
@@ -1084,6 +1158,299 @@ final class InecVoterStatsService
             'rejected_records' => (int)($status['rejected'] ?? 0),
             'reconciliation_status' => $reconciliation['status'],
             'reconciliation' => $reconciliation,
+        ];
+    }
+
+    /** Nigerian geopolitical zones (official 6-zone structure). */
+    public const ZONES = [
+        'North Central' => ['Benue', 'FCT Abuja', 'Kogi', 'Kwara', 'Nasarawa', 'Niger', 'Plateau'],
+        'North East' => ['Adamawa', 'Bauchi', 'Borno', 'Gombe', 'Taraba', 'Yobe'],
+        'North West' => ['Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Sokoto', 'Zamfara'],
+        'South East' => ['Abia', 'Anambra', 'Ebonyi', 'Enugu', 'Imo'],
+        'South South' => ['Akwa Ibom', 'Bayelsa', 'Cross River', 'Delta', 'Edo', 'Rivers'],
+        'South West' => ['Ekiti', 'Lagos', 'Ogun', 'Ondo', 'Osun', 'Oyo'],
+    ];
+
+    public static function zoneForStateName(string $stateName): ?string
+    {
+        $norm = self::normKey($stateName);
+        foreach (self::ZONES as $zone => $states) {
+            foreach ($states as $name) {
+                if (self::normKey($name) === $norm) {
+                    return $zone;
+                }
+            }
+        }
+        // common aliases
+        if ($norm === 'fct' || $norm === 'federalcapitalterritory' || $norm === 'abuja') return 'North Central';
+        return null;
+    }
+
+    /** @return array{ok:bool,issues:array<int,string>} */
+    public static function validateAgeAndGender(array $row): array
+    {
+        $issues = [];
+        $total = $row['registered_voters'] ?? null;
+        $male = $row['registered_voters_male'] ?? null;
+        $female = $row['registered_voters_female'] ?? null;
+        if ($male !== null && $female !== null && $total !== null && ((int)$male + (int)$female !== (int)$total)) {
+            $issues[] = 'Male + female (' . ((int)$male + (int)$female) . ') does not equal registered_voters (' . (int)$total . ').';
+        }
+        if (($male === null) xor ($female === null)) {
+            $issues[] = 'Male and female values must both be provided or both be NULL.';
+        }
+        $age = [
+            'age_18_34' => $row['age_18_34'] ?? null,
+            'age_35_49' => $row['age_35_49'] ?? null,
+            'age_50_69' => $row['age_50_69'] ?? null,
+            'age_70_plus' => $row['age_70_plus'] ?? null,
+        ];
+        $ageProvided = array_filter($age, static fn($v) => $v !== null && $v !== '');
+        if (count($ageProvided) > 0 && count($ageProvided) < 4) {
+            $issues[] = 'All four age categories must be provided together when age distribution is supplied.';
+        }
+        if (count($ageProvided) === 4 && $total !== null) {
+            $sum = (int)$age['age_18_34'] + (int)$age['age_35_49'] + (int)$age['age_50_69'] + (int)$age['age_70_plus'];
+            if ($sum !== (int)$total) {
+                $issues[] = 'Age categories sum (' . $sum . ') does not equal registered_voters (' . (int)$total . ').';
+            }
+        }
+        foreach ($age as $k => $v) {
+            if ($v !== null && $v !== '' && (int)$v < 0) $issues[] = $k . ' must not be negative.';
+        }
+        return ['ok' => $issues === [], 'issues' => $issues];
+    }
+
+    public static function zoneAggregation(int $year, string $verification = 'verified'): array
+    {
+        try {
+            $rows = Database::fetchAll(
+                "SELECT s.name AS state_name, ivs.registered_voters, ivs.registered_voters_male, ivs.registered_voters_female,
+                        ivs.age_18_34, ivs.age_35_49, ivs.age_50_69, ivs.age_70_plus, ivs.verification_status
+                   FROM inec_voter_statistics ivs
+                   JOIN states s ON s.id = ivs.state_id
+                  WHERE ivs.election_year = :y AND ivs.geo_level = 'state' AND ivs.is_current = 1",
+                ['y' => $year]
+            ) ?: [];
+        } catch (\Throwable $e) {
+            // Pre-migration DBs may not have age columns yet.
+            $rows = Database::fetchAll(
+                "SELECT s.name AS state_name, ivs.registered_voters, ivs.registered_voters_male, ivs.registered_voters_female,
+                        NULL AS age_18_34, NULL AS age_35_49, NULL AS age_50_69, NULL AS age_70_plus, ivs.verification_status
+                   FROM inec_voter_statistics ivs
+                   JOIN states s ON s.id = ivs.state_id
+                  WHERE ivs.election_year = :y AND ivs.geo_level = 'state' AND ivs.is_current = 1",
+                ['y' => $year]
+            ) ?: [];
+        }
+        $byState = [];
+        foreach ($rows as $r) { $byState[self::normKey((string)$r['state_name'])] = $r; }
+        $zones = [];
+        $nationalTotal = 0;
+        $nationalRows = 0;
+        foreach (self::ZONES as $zoneName => $states) {
+            $total = null; $male = null; $female = null; $a1=null;$a2=null;$a3=null;$a4=null;
+            $covered = 0; $expected = count($states); $allMatchStatus = true; $anyPending = false; $details = [];
+            foreach ($states as $stateName) {
+                $r = $byState[self::normKey($stateName)] ?? null;
+                $value = ($r && $r['registered_voters'] !== null) ? (int)$r['registered_voters'] : null;
+                $statusOk = $r && ($r['verification_status'] === $verification || ($verification === 'any_current' && !empty($r['verification_status']))) && $value !== null;
+                if ($statusOk) {
+                    $total = ($total ?? 0) + $value;
+                    $covered++;
+                    $nationalTotal += $value;
+                    $nationalRows++;
+                    if (($r['verification_status'] ?? '') !== 'verified') { $anyPending = true; }
+                    foreach ([['registered_voters_male','male'],['registered_voters_female','female'],['age_18_34','a1'],['age_35_49','a2'],['age_50_69','a3'],['age_70_plus','a4']] as $pair) {
+                        if ($r[$pair[0]] !== null) { ${$pair[1]} = (${$pair[1]} ?? 0) + (int)$r[$pair[0]]; }
+                    }
+                } else {
+                    $allMatchStatus = false;
+                    if ($r && $value !== null && ($r['verification_status'] ?? '') !== 'verified') { $anyPending = true; }
+                }
+                $details[] = ['state' => $stateName, 'registered_voters' => $value, 'verification_status' => $r['verification_status'] ?? 'missing', 'covered' => $statusOk];
+            }
+            $status = 'pending';
+            if ($covered === $expected) { $status = $anyPending ? 'complete_pending' : 'complete'; }
+            elseif ($covered > 0) { $status = $anyPending ? 'partial_pending' : 'partial'; }
+            $zones[] = [
+                'zone' => $zoneName,
+                'registered_voters' => $covered === $expected ? $total : null,
+                'partial_total' => $total,
+                'registered_voters_male' => $covered === $expected ? $male : null,
+                'registered_voters_female' => $covered === $expected ? $female : null,
+                'age_18_34' => $covered === $expected ? $a1 : null,
+                'age_35_49' => $covered === $expected ? $a2 : null,
+                'age_50_69' => $covered === $expected ? $a3 : null,
+                'age_70_plus' => $covered === $expected ? $a4 : null,
+                'states_covered' => $covered,
+                'states_expected' => $expected,
+                'status' => $status,
+                'is_verified' => ($status === 'complete' && !$anyPending),
+                'states' => $details,
+            ];
+        }
+        return ['election_year' => $year, 'verification_filter' => $verification, 'zones' => $zones, 'states_covered' => $nationalRows, 'states_expected' => 37];
+    }
+
+    public static function demographics(int $year): array
+    {
+        $n = self::dashboardSummary($year);
+        $total = $n['national_registered_voters'];
+        $male = $n['national_registered_voters_male'];
+        $female = $n['national_registered_voters_female'];
+        $ages = [
+            ['key' => 'age_18_34', 'label' => '18-34', 'count' => $n['age_18_34']],
+            ['key' => 'age_35_49', 'label' => '35-49', 'count' => $n['age_35_49']],
+            ['key' => 'age_50_69', 'label' => '50-69', 'count' => $n['age_50_69']],
+            ['key' => 'age_70_plus', 'label' => '70+', 'count' => $n['age_70_plus']],
+        ];
+        foreach ($ages as &$a) {
+            $a['percent'] = ($total !== null && (int)$total > 0 && $a['count'] !== null) ? round(((int)$a['count'] / (int)$total) * 100, 2) : null;
+        }
+        unset($a);
+        return [
+            'election_year' => $year,
+            'national_status' => $n['national_status'] ?? 'unknown',
+            'total_registered_voters' => $total,
+            'gender' => [
+                'male' => $male,
+                'female' => $female,
+                'male_percent' => ($total !== null && (int)$total > 0 && $male !== null) ? round(((int)$male / (int)$total) * 100, 2) : null,
+                'female_percent' => ($total !== null && (int)$total > 0 && $female !== null) ? round(((int)$female / (int)$total) * 100, 2) : null,
+                'total' => ($male !== null && $female !== null) ? ((int)$male + (int)$female) : null,
+                'matches_total' => $n['national_gender_matches'],
+            ],
+            'age_groups' => $ages,
+            'age_total' => $n['age_total'],
+            'age_matches_total' => $n['age_matches'],
+            'note' => 'Demographics are national-level only where published. No state-level demographic values are fabricated.',
+        ];
+    }
+
+    public static function stateAnalytics(int $year, string $verification = 'any_current', ?string $zone = null, ?string $q = null, string $sort = 'registered_voters', string $dir = 'desc'): array
+    {
+        $states = Database::fetchAll('SELECT id,name,code FROM states ORDER BY name') ?: [];
+        $rows = [];
+        $total = 0; $counted = 0;
+        foreach ($states as $s) {
+            $r = Database::fetch("SELECT registered_voters, verification_status FROM inec_voter_statistics WHERE election_year=:y AND geo_level='state' AND state_id=:id AND is_current=1 LIMIT 1", ['y'=>$year,'id'=>(int)$s['id']]);
+            $value = ($r && $r['registered_voters'] !== null) ? (int)$r['registered_voters'] : null;
+            $status = $r['verification_status'] ?? 'missing';
+            $z = self::zoneForStateName((string)$s['name']);
+            if ($zone && strcasecmp($zone, (string)$z) !== 0) continue;
+            if ($q && stripos((string)$s['name'], $q) === false && stripos((string)$s['code'], $q) === false) continue;
+            $rows[] = [
+                'state_id' => (int)$s['id'],
+                'state' => $s['name'],
+                'code' => $s['code'],
+                'zone' => $z,
+                'registered_voters' => $value,
+                'verification_status' => $status,
+                'is_verified' => $status === 'verified',
+            ];
+            if ($value !== null) { $total += $value; $counted++; }
+        }
+        foreach ($rows as &$row) {
+            $row['percent_of_national'] = ($total > 0 && $row['registered_voters'] !== null) ? round(((int)$row['registered_voters'] / $total) * 100, 4) : null;
+        }
+        unset($row);
+        usort($rows, function($a,$b) use($sort,$dir){
+            $av = $a[$sort] ?? null; $bv = $b[$sort] ?? null;
+            if ($av === $bv) return strcmp((string)$a['state'], (string)$b['state']);
+            if ($av === null) return 1; if ($bv === null) return -1;
+            $cmp = is_numeric($av) && is_numeric($bv) ? ($av <=> $bv) : strcmp((string)$av,(string)$bv);
+            return strtolower($dir) === 'asc' ? $cmp : -$cmp;
+        });
+        $rank = 0; foreach ($rows as &$row) { if ($row['registered_voters'] !== null) { $rank++; $row['rank'] = $rank; } else { $row['rank'] = null; } } unset($row);
+        $max = null; $min = null;
+        foreach ($rows as $row) { if ($row['registered_voters'] === null) continue; if ($max===null || $row['registered_voters']>$max['registered_voters']) $max=$row; if ($min===null || $row['registered_voters']<$min['registered_voters']) $min=$row; }
+        return [
+            'election_year' => $year,
+            'verification_filter' => $verification,
+            'total_registered_voters' => $counted > 0 ? $total : null,
+            'states_counted' => $counted,
+            'states_expected' => 37,
+            'highest' => $max,
+            'lowest' => $min,
+            'rows' => $rows,
+            'note' => 'Percentages are based on the sum of currently loaded state records for the selected year. Pending/unverified rows are labeled.',
+        ];
+    }
+
+    public static function mapData(int $year, string $verification = 'any_current'): array
+    {
+        $analytics = self::stateAnalytics($year, $verification, null, null, 'registered_voters', 'desc');
+        $features = [];
+        foreach ($analytics['rows'] as $row) {
+            $features[] = [
+                'state_id' => $row['state_id'],
+                'name' => $row['state'],
+                'code' => $row['code'],
+                'zone' => $row['zone'],
+                'registered_voters' => $row['registered_voters'],
+                'percent_of_national' => $row['percent_of_national'],
+                'verification_status' => $row['verification_status'],
+                'rank' => $row['rank'],
+            ];
+        }
+        return [
+            'election_year' => $year,
+            'verification_filter' => $verification,
+            'total_registered_voters' => $analytics['total_registered_voters'],
+            'states' => $features,
+            'zones' => self::zoneAggregation($year, $verification)['zones'],
+            'note' => 'Map visualization uses database-backed state totals. No fabricated coordinates/boundaries are bundled; UI provides an accessible table alternative.',
+        ];
+    }
+
+    public static function comparison(int $baseYear, int $compareYear): array
+    {
+        $base = self::dashboardSummary($baseYear);
+        $cmp = self::dashboardSummary($compareYear);
+        $baseNational = $base['national_registered_voters'];
+        $cmpNational = $cmp['national_registered_voters'];
+        $diff = ($baseNational !== null && $cmpNational !== null) ? ((int)$cmpNational - (int)$baseNational) : null;
+        $pct = ($baseNational !== null && (int)$baseNational > 0 && $diff !== null) ? round(($diff / (int)$baseNational) * 100, 4) : null;
+
+        $states = Database::fetchAll('SELECT id, name, code FROM states ORDER BY name') ?: [];
+        $stateRows = [];
+        foreach ($states as $s) {
+            $b = self::levelRecordForScope('state', (int)$s['id'], $baseYear);
+            $c = self::levelRecordForScope('state', (int)$s['id'], $compareYear);
+            $bv = ($b && $b['registered_voters'] !== null) ? (int)$b['registered_voters'] : null;
+            $cv = ($c && $c['registered_voters'] !== null) ? (int)$c['registered_voters'] : null;
+            $d = ($bv !== null && $cv !== null) ? ($cv - $bv) : null;
+            $stateRows[] = [
+                'state_id' => (int)$s['id'],
+                'state' => $s['name'],
+                'state_code' => $s['code'] ?? null,
+                'zone' => self::zoneForStateName((string)$s['name']),
+                'base_registered_voters' => $bv,
+                'compare_registered_voters' => $cv,
+                'difference' => $d,
+                'percent_change' => ($bv !== null && $bv > 0 && $d !== null) ? round(($d / $bv) * 100, 4) : null,
+                'base_status' => $b['verification_status'] ?? 'missing',
+                'compare_status' => $c['verification_status'] ?? 'missing',
+            ];
+        }
+        return [
+            'base_year' => $baseYear,
+            'compare_year' => $compareYear,
+            'base' => $base,
+            'compare' => $cmp,
+            'national' => [
+                'base_registered_voters' => $baseNational,
+                'compare_registered_voters' => $cmpNational,
+                'difference' => $diff,
+                'percent_change' => $pct,
+            ],
+            'states' => $stateRows,
+            'zones' => [
+                'base' => self::zoneAggregation($baseYear, 'any_current'),
+                'compare' => self::zoneAggregation($compareYear, 'any_current'),
+            ],
+            'notes' => 'Comparison uses current records. Missing values remain unavailable; no figures are inferred. Pending/unverified rows are labeled and not presented as externally verified.',
         ];
     }
 

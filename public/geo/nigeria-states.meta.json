@@ -1,0 +1,245 @@
+{
+    "dataset": "geoBoundaries Nigeria ADM1 (States + FCT)",
+    "publisher": "geoBoundaries / GRID3",
+    "source_url": "https://www.geoboundaries.org/api/current/gbOpen/NGA/ADM1/",
+    "download_url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/NGA/ADM1/geoBoundaries-NGA-ADM1_simplified.geojson",
+    "source_data_url": "https://data.grid3.org/datasets/grid3-nigeria-state-boundaries/explore?location=8.992006%2C8.685290%2C6.82",
+    "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Boundary data: geoBoundaries / GRID3 Nigeria State Boundaries (CC BY 4.0).",
+    "downloaded_at": "2026-12-23T20:20:20+01:00",
+    "boundaryYearRepresented": "2022",
+    "admUnitCount": 37,
+    "coordinate_reference_system": "WGS84 (GeoJSON default, EPSG:4326)",
+    "file_format": "GeoJSON (simplified)",
+    "checksum_sha256": "ce63e840c76dad76699fa9e3eb6981366119daf63cad89dac8512b32381fee0a",
+    "feature_count": 37,
+    "features": [
+        {
+            "shapeName": "Cross River",
+            "shapeISO": "NG-CR",
+            "shapeID": "27671186B81745654473385",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Abuja Federal Capital Territory",
+            "shapeISO": "NG-FC",
+            "shapeID": "27671186B76269877687363",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Ogun",
+            "shapeISO": "NG-OG",
+            "shapeID": "27671186B83907961412659",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Oyo",
+            "shapeISO": "NG-OY",
+            "shapeID": "27671186B56513237316251",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Sokoto",
+            "shapeISO": "NG-SO",
+            "shapeID": "27671186B99510750195830",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Zamfara",
+            "shapeISO": "NG-ZA",
+            "shapeID": "27671186B21163522287660",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Lagos",
+            "shapeISO": "NG-LA",
+            "shapeID": "27671186B19119389308001",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Akwa Ibom",
+            "shapeISO": "NG-AK",
+            "shapeID": "27671186B25346211366833",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Bayelsa",
+            "shapeISO": "NG-BY",
+            "shapeID": "27671186B47021609715037",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Ondo",
+            "shapeISO": "NG-ON",
+            "shapeID": "27671186B41407594687181",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Delta",
+            "shapeISO": "NG-DE",
+            "shapeID": "27671186B69086015704361",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Rivers",
+            "shapeISO": "NG-RI",
+            "shapeID": "27671186B95832466049157",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Kwara",
+            "shapeISO": "NG-KW",
+            "shapeID": "27671186B2031248555853",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Kogi",
+            "shapeISO": "NG-KO",
+            "shapeID": "27671186B96047513549152",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Benue",
+            "shapeISO": "NG-BE",
+            "shapeID": "27671186B36221103315467",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Borno",
+            "shapeISO": "NG-BO",
+            "shapeID": "27671186B753479316714",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Katsina",
+            "shapeISO": "NG-KT",
+            "shapeID": "27671186B99661334382691",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Plateau",
+            "shapeISO": "NG-PL",
+            "shapeID": "27671186B51792679167430",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Edo",
+            "shapeISO": "NG-ED",
+            "shapeID": "27671186B63712480376187",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Jigawa",
+            "shapeISO": "NG-JI",
+            "shapeID": "27671186B1226853346294",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Anambra",
+            "shapeISO": "NG-AN",
+            "shapeID": "27671186B76680224160916",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Kano",
+            "shapeISO": "NG-KN",
+            "shapeID": "27671186B50148357657004",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Nasarawa",
+            "shapeISO": "NG-NA",
+            "shapeID": "27671186B74554005070963",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Kebbi",
+            "shapeISO": "NG-KE",
+            "shapeID": "27671186B53868438251790",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Imo",
+            "shapeISO": "NG-IM",
+            "shapeID": "27671186B8148656125930",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Gombe",
+            "shapeISO": "NG-GO",
+            "shapeID": "27671186B90305463766462",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Adamawa",
+            "shapeISO": "NG-AD",
+            "shapeID": "27671186B49737451005073",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Yobe",
+            "shapeISO": "NG-YO",
+            "shapeID": "27671186B69054806776702",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Abia",
+            "shapeISO": "NG-AB",
+            "shapeID": "27671186B83117616801018",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Ekiti",
+            "shapeISO": "NG-EK",
+            "shapeID": "27671186B91150779192485",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Osun",
+            "shapeISO": "NG-OS",
+            "shapeID": "27671186B37873222803025",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Bauchi",
+            "shapeISO": "NG-BA",
+            "shapeID": "27671186B7584771598694",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Niger",
+            "shapeISO": "NG-NI",
+            "shapeID": "27671186B79778155682183",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Kaduna",
+            "shapeISO": "NG-KD",
+            "shapeID": "27671186B54051914323789",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Enugu",
+            "shapeISO": "NG-EN",
+            "shapeID": "27671186B90910891533368",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Taraba",
+            "shapeISO": "NG-TA",
+            "shapeID": "27671186B83252759475924",
+            "shapeGroup": "NGA"
+        },
+        {
+            "shapeName": "Ebonyi",
+            "shapeISO": "NG-EB",
+            "shapeID": "27671186B90886723034258",
+            "shapeGroup": "NGA"
+        }
+    ],
+    "vts_name_mapping_notes": {
+        "Abuja Federal Capital Territory": "mapped to VTS state code FC / name FCT Abuja",
+        "0": "All other states map by NG-XX ISO code to VTS state.code"
+    }
+}

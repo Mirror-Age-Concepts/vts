@@ -11,6 +11,7 @@ use Vts\Core\Request;
 use Vts\Services\CsvService;
 use Vts\Services\InecSourceArchive;
 use Vts\Services\InecVoterStatsService;
+use Vts\Services\InecSourceMonitorService;
 
 class InecStatsController extends Controller
 {
@@ -38,6 +39,11 @@ class InecStatsController extends Controller
             'years' => $years,
             'selectedYear' => $selectedYear,
             'dashboard' => InecVoterStatsService::dashboardSummary($selectedYear),
+            'zones' => InecVoterStatsService::zoneAggregation($selectedYear, 'any_current'),
+            'comparison' => InecVoterStatsService::comparison(2023, 2027),
+            'demographics' => InecVoterStatsService::demographics($selectedYear),
+            'stateAnalytics' => InecVoterStatsService::stateAnalytics($selectedYear, 'any_current'),
+            'mapData' => InecVoterStatsService::mapData($selectedYear, 'any_current'),
         ]);
     }
 
@@ -209,6 +215,10 @@ class InecStatsController extends Controller
                             'registered_voters' => $row['registered_voters'],
                             'registered_voters_male' => $row['registered_voters_male'] ?? null,
                             'registered_voters_female' => $row['registered_voters_female'] ?? null,
+                            'age_18_34' => $row['age_18_34'] ?? null,
+                            'age_35_49' => $row['age_35_49'] ?? null,
+                            'age_50_69' => $row['age_50_69'] ?? null,
+                            'age_70_plus' => $row['age_70_plus'] ?? null,
                             'average_registered_voters_per_polling_unit' => $row['average_registered_voters_per_polling_unit'] ?? null,
                             'published_polling_units' => $row['published_polling_units'] ?? null,
                             'source_id' => $meta['source_id'] ?: null,
@@ -305,6 +315,10 @@ class InecStatsController extends Controller
             'level_record' => $agg['level_record'] ?? null,
             'registered_voters_male' => $agg['level_record']['registered_voters_male'] ?? null,
             'registered_voters_female' => $agg['level_record']['registered_voters_female'] ?? null,
+            'age_18_34' => $agg['level_record']['age_18_34'] ?? null,
+            'age_35_49' => $agg['level_record']['age_35_49'] ?? null,
+            'age_50_69' => $agg['level_record']['age_50_69'] ?? null,
+            'age_70_plus' => $agg['level_record']['age_70_plus'] ?? null,
             'average_registered_voters_per_polling_unit' => $agg['level_record']['average_registered_voters_per_polling_unit'] ?? null,
             'published_polling_units' => $agg['level_record']['published_polling_units'] ?? null,
             'states_with_records' => $agg['states_with_records'] ?? null,
@@ -364,6 +378,7 @@ class InecStatsController extends Controller
                     pu.name AS polling_unit_name, pu.code AS polling_unit_code,
                     ivs.election_year, ivs.registered_voters,
                     ivs.registered_voters_male, ivs.registered_voters_female,
+                    ivs.age_18_34, ivs.age_35_49, ivs.age_50_69, ivs.age_70_plus,
                     ivs.average_registered_voters_per_polling_unit, ivs.published_polling_units,
                     src.source_name, src.source_url, src.source_ref,
                     ivs.verification_status, ivs.publication_date
@@ -381,7 +396,7 @@ class InecStatsController extends Controller
             $this->errorJson('No verified INEC records match these filters.', 404);
         }
 
-        $headers = ['geo_level', 'state_name', 'state_code', 'lga_name', 'lga_code', 'ward_name', 'ward_code', 'polling_unit_name', 'polling_unit_code', 'election_year', 'registered_voters', 'registered_voters_male', 'registered_voters_female', 'average_registered_voters_per_polling_unit', 'published_polling_units', 'source_name', 'source_url', 'source_ref', 'verification_status', 'publication_date'];
+        $headers = ['geo_level', 'state_name', 'state_code', 'lga_name', 'lga_code', 'ward_name', 'ward_code', 'polling_unit_name', 'polling_unit_code', 'election_year', 'registered_voters', 'registered_voters_male', 'registered_voters_female', 'age_18_34', 'age_35_49', 'age_50_69', 'age_70_plus', 'average_registered_voters_per_polling_unit', 'published_polling_units', 'source_name', 'source_url', 'source_ref', 'verification_status', 'publication_date'];
         try {
             $content = $format === 'xlsx' ? CsvService::toXlsx($rows, $headers) : CsvService::toCsv($rows, $headers);
         } catch (\Throwable $e) {
@@ -494,6 +509,7 @@ class InecStatsController extends Controller
             'dashboard' => InecVoterStatsService::dashboardSummary($year),
             'sources' => InecVoterStatsService::sourceSummary(),
             'years' => InecVoterStatsService::electionYears(),
+            'zones' => InecVoterStatsService::zoneAggregation($year),
             'imports' => Auth::hasRole('super_admin', 'campaign_director', 'data_manager', 'auditor')
                 ? Database::fetchAll(
                     "SELECT id, source_file, data_source, total_records, successful, failed, duplicates, status, created_at
@@ -501,6 +517,98 @@ class InecStatsController extends Controller
                 )
                 : [],
         ], 60);
+    }
+
+    public function apiZones(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $year = $this->selectedYear();
+        $verification = trim((string) Request::input('verification', 'any_current'));
+        if (!in_array($verification, ['verified','pending','any_current'], true)) { $verification = 'any_current'; }
+        $payload = InecVoterStatsService::zoneAggregation($year, $verification);
+        $payload['note'] = 'Zone totals are derived from current state records. Pending/unverified rows are labeled and must not be presented as official verified data.';
+        $this->successCachedJson($payload, 60);
+    }
+
+    public function apiDemographics(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $year = $this->selectedYear();
+        $this->successCachedJson(\Vts\Services\InecVoterStatsService::demographics($year), 120);
+    }
+
+    public function apiStateAnalytics(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $year = $this->selectedYear();
+        $zone = trim((string)Request::input('zone', '')) ?: null;
+        $q = trim((string)Request::input('q', '')) ?: null;
+        $sort = trim((string)Request::input('sort', 'registered_voters')) ?: 'registered_voters';
+        $dir = strtolower(trim((string)Request::input('dir', 'desc'))) === 'asc' ? 'asc' : 'desc';
+        $payload = \Vts\Services\InecVoterStatsService::stateAnalytics($year, 'any_current', $zone, $q, $sort, $dir);
+        $compareYear = (int)Request::input('compare_year', 0);
+        if ($compareYear > 0) {
+            $cmp = \Vts\Services\InecVoterStatsService::stateAnalytics($compareYear, 'any_current');
+            $byId = [];
+            foreach ($cmp['rows'] as $r) { $byId[(int)$r['state_id']] = $r; }
+            foreach ($payload['rows'] as &$r) {
+                $prev = $byId[(int)$r['state_id']]['registered_voters'] ?? null;
+                $cur = $r['registered_voters'];
+                $r['compare_year'] = $compareYear;
+                $r['compare_registered_voters'] = $prev;
+                $r['absolute_change'] = ($cur !== null && $prev !== null) ? ((int)$cur - (int)$prev) : null;
+                $r['percentage_change'] = ($cur !== null && $prev !== null && (int)$prev > 0) ? round((((int)$cur - (int)$prev) / (int)$prev) * 100, 4) : null;
+            }
+            unset($r);
+        }
+        $this->successCachedJson($payload, 120);
+    }
+
+    public function apiMapData(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $year = $this->selectedYear();
+        $this->successCachedJson(\Vts\Services\InecVoterStatsService::mapData($year, 'any_current'), 120);
+    }
+
+    public function apiStateRanking(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $year = $this->selectedYear();
+        $rows = Database::fetchAll("SELECT s.id,s.name,s.code, ivs.registered_voters, ivs.verification_status, ivs.updated_at
+            FROM inec_voter_statistics ivs JOIN states s ON s.id=ivs.state_id
+            WHERE ivs.election_year=:y AND ivs.geo_level='state' AND ivs.is_current=1
+            ORDER BY ivs.registered_voters DESC, s.name ASC", ['y'=>$year]) ?: [];
+        $rank=0; $prev=null;
+        foreach ($rows as &$r) { $rank++; $r['rank']=$rank; $r['is_verified'] = ($r['verification_status']==='verified'); }
+        $this->successCachedJson(['election_year'=>$year,'rows'=>$rows,'note'=>'Pending/unverified rows are labeled and must not be presented as official verified data.'], 60);
+    }
+
+    public function apiComparison(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'lga_coordinator', 'ward_coordinator', 'election_officer', 'field_agent', 'auditor');
+        $yearsRaw = trim((string) Request::input('years', '2023,2027'));
+        $parts = array_values(array_filter(array_map('intval', preg_split('/[^0-9]+/', $yearsRaw) ?: [])));
+        $base = $parts[0] ?? 2023;
+        $compare = $parts[1] ?? 2027;
+        $this->successCachedJson(InecVoterStatsService::comparison($base, $compare), 60);
+    }
+
+    public function apiSourceStatus(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'auditor');
+        try {
+            $registry = Database::fetchAll('SELECT * FROM inec_source_registry ORDER BY election_year DESC, id DESC LIMIT 100') ?: [];
+            $runs = Database::fetchAll('SELECT * FROM inec_sync_runs ORDER BY id DESC LIMIT 50') ?: [];
+        } catch (\Throwable $e) {
+            $registry = [];
+            $runs = [];
+        }
+        $this->successCachedJson([
+            'registry' => $registry,
+            'runs' => $runs,
+            'note' => 'Source registry/sync scaffolding only. No fictitious INEC endpoint is configured. Official 2027 aggregate dataset remains unverified until primary source is captured.',
+        ], 30);
     }
 
     /** Per-row import report (paged). */
@@ -632,6 +740,10 @@ class InecStatsController extends Controller
             $male = InecVoterStatsService::parseRegisteredVoters($row['registered_voters_male'] ?? $row['male_registered_voters'] ?? $row['male'] ?? null);
             $female = InecVoterStatsService::parseRegisteredVoters($row['registered_voters_female'] ?? $row['female_registered_voters'] ?? $row['female'] ?? null);
             $publishedPus = InecVoterStatsService::parseRegisteredVoters($row['published_polling_units'] ?? $row['polling_unit_count'] ?? null);
+            $age1834 = InecVoterStatsService::parseRegisteredVoters($row['age_18_34'] ?? $row['age_18-34'] ?? $row['age18_34'] ?? null);
+            $age3549 = InecVoterStatsService::parseRegisteredVoters($row['age_35_49'] ?? $row['age_35-49'] ?? $row['age35_49'] ?? null);
+            $age5069 = InecVoterStatsService::parseRegisteredVoters($row['age_50_69'] ?? $row['age_50-69'] ?? $row['age50_69'] ?? null);
+            $age70plus = InecVoterStatsService::parseRegisteredVoters($row['age_70_plus'] ?? $row['age_70+'] ?? $row['age70_plus'] ?? null);
             $averageRaw = $row['average_registered_voters_per_polling_unit'] ?? $row['average_voters_per_polling_unit'] ?? $row['average_per_polling_unit'] ?? null;
             $average = null;
             $averageError = null;
@@ -652,6 +764,10 @@ class InecStatsController extends Controller
                 'registered_voters' => $value['value'],
                 'registered_voters_male' => $male['value'],
                 'registered_voters_female' => $female['value'],
+                'age_18_34' => $age1834['value'],
+                'age_35_49' => $age3549['value'],
+                'age_50_69' => $age5069['value'],
+                'age_70_plus' => $age70plus['value'],
                 'average_registered_voters_per_polling_unit' => $average,
                 'published_polling_units' => $publishedPus['value'],
                 '_status' => 'matched',
@@ -667,20 +783,18 @@ class InecStatsController extends Controller
             if (!$male['ok'] || !$female['ok']) {
                 $entry['_status']='invalid'; $entry['_reason']=$male['error'] ?? $female['error']; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
             }
+            if (!$age1834['ok'] || !$age3549['ok'] || !$age5069['ok'] || !$age70plus['ok']) {
+                $entry['_status']='invalid'; $entry['_reason']=$age1834['error'] ?? $age3549['error'] ?? $age5069['error'] ?? $age70plus['error']; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            }
             if (!$publishedPus['ok']) {
                 $entry['_status']='invalid'; $entry['_reason']=$publishedPus['error']; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
             }
             if ($averageError !== null) {
                 $entry['_status']='invalid'; $entry['_reason']=$averageError; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
             }
-            if (($male['value'] === null) !== ($female['value'] === null)) {
-                $entry['_status']='invalid'; $entry['_reason']='Provide both male and female registered-voter figures, or neither.'; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
-            }
-            if ($male['value'] !== null && $female['value'] !== null && $value['value'] !== null
-                && (int)$male['value'] + (int)$female['value'] !== (int)$value['value']) {
-                $entry['_status']='invalid';
-                $entry['_reason']='Male + female registered voters (' . ((int)$male['value'] + (int)$female['value']) . ') does not equal registered_voters (' . (int)$value['value'] . ').';
-                $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
+            $ageGender = InecVoterStatsService::validateAgeAndGender($entry);
+            if (!$ageGender['ok']) {
+                $entry['_status']='invalid'; $entry['_reason']=implode(' ', $ageGender['issues']); $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
             }
             if ($entry['published_polling_units'] !== null && (int)$entry['published_polling_units'] <= 0) {
                 $entry['_status']='invalid'; $entry['_reason']='published_polling_units must be greater than zero when provided.'; $summary['invalid']++; $summary['exceptions']++; $normalized[]=$entry; continue;
@@ -958,6 +1072,160 @@ class InecStatsController extends Controller
             'checksum_sha256' => $row['checksum_sha256'] ?: $archive['sha256'],
             'retrieved_at' => $row['retrieved_at'] ?: date('Y-m-d H:i:s'),
         ], 'id=:id', ['id' => $sourceId]);
+    }
+
+    // ------------------------------------------------------------------ Source registry / monitoring (VTS-INEC.4.2)
+    public function sourceRegistry(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'auditor');
+        $sources = Database::fetchAll('SELECT r.*, u.first_name, u.last_name FROM inec_source_registry r LEFT JOIN users u ON u.id=r.created_by ORDER BY r.election_year DESC, r.id DESC');
+        $runs = Database::fetchAll('SELECT sr.*, r.name AS registry_name FROM inec_sync_runs sr LEFT JOIN inec_source_registry r ON r.id=sr.registry_id ORDER BY sr.id DESC LIMIT 50');
+        $this->render('geography/inec_source_registry', [
+            'pageTitle' => 'INEC Source Registry & Monitoring',
+            'pageSubtitle' => 'Official INEC source registration, connection tests, and monitored retrieval (no auto-publish)',
+            'sources' => $sources,
+            'runs' => $runs,
+            'allowedHosts' => InecSourceMonitorService::ALLOWED_HOSTS,
+        ]);
+    }
+
+    public function saveRegistrySource(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager');
+        $id = (int)Request::input('id', 0);
+        $name = trim((string)Request::input('name'));
+        $url = trim((string)Request::input('url'));
+        $kind = trim((string)Request::input('source_kind', 'official_page')) ?: 'official_page';
+        $year = Request::input('election_year') !== '' && Request::input('election_year') !== null ? (int)Request::input('election_year') : null;
+        $enabled = (int)Request::input('is_enabled', 1) === 1 ? 1 : 0;
+        $notes = trim((string)Request::input('notes')) ?: null;
+        $freq = trim((string)Request::input('monitoring_frequency', 'daily')) ?: 'daily';
+        if ($name === '') { $this->errorJson('Source name is required.'); }
+        $v = InecSourceMonitorService::validateUrl($url);
+        if (!$v['ok']) { $this->errorJson('URL rejected: ' . ($v['error'] ?? 'invalid')); }
+        $meta = ['publisher' => trim((string)Request::input('publisher', 'Independent National Electoral Commission (INEC)')), 'source_category' => trim((string)Request::input('source_category', 'publication_page')), 'dataset_type' => trim((string)Request::input('dataset_type', 'registered_voter_statistics')), 'expected_format' => trim((string)Request::input('expected_format', 'html/pdf/csv/xlsx/json')), 'monitoring_frequency' => $freq, 'description' => trim((string)Request::input('description', ''))];
+        $payload = [
+            'name' => $name,
+            'source_kind' => $kind,
+            'url' => $v['normalized_url'],
+            'election_year' => $year,
+            'is_enabled' => $enabled,
+            'allow_auto_sync' => 0, // never auto-publish/import
+            'verification_status' => 'pending',
+            'notes' => $notes,
+            'metadata_json' => json_encode($meta, JSON_UNESCAPED_SLASHES),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
+        if ($id > 0) {
+            Database::update('inec_source_registry', $payload, 'id = :id', ['id' => $id]);
+            $this->audit('inec_source_registry_update', 'geography', 'inec_source_registry', $id, "Updated INEC registry source: $name");
+        } else {
+            $payload['created_by'] = Auth::id();
+            $payload['created_at'] = date('Y-m-d H:i:s');
+            $id = (int)Database::insert('inec_source_registry', $payload);
+            $this->audit('inec_source_registry_create', 'geography', 'inec_source_registry', $id, "Created INEC registry source: $name");
+        }
+        $this->flash('success', 'Source registry entry saved (pending verification, no auto-publish).');
+        $this->redirect('geography/inec-sources/registry');
+    }
+
+    public function toggleRegistrySource(string $id): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager');
+        $row = Database::fetch('SELECT id,is_enabled,name FROM inec_source_registry WHERE id=:id', ['id' => (int)$id]);
+        if (!$row) { $this->errorJson('Registry source not found.', 404); }
+        $new = ((int)$row['is_enabled'] === 1) ? 0 : 1;
+        Database::update('inec_source_registry', ['is_enabled' => $new, 'updated_at' => date('Y-m-d H:i:s')], 'id=:id', ['id' => (int)$id]);
+        $this->audit('inec_source_registry_toggle', 'geography', 'inec_source_registry', (int)$id, 'Registry source ' . ($new ? 'enabled' : 'disabled') . ': ' . $row['name']);
+        $this->flash('success', 'Registry source ' . ($new ? 'enabled' : 'disabled') . '.');
+        $this->redirect('geography/inec-sources/registry');
+    }
+
+    public function testRegistrySource(string $id): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'auditor');
+        $row = Database::fetch('SELECT * FROM inec_source_registry WHERE id=:id', ['id' => (int)$id]);
+        if (!$row) { $this->errorJson('Registry source not found.', 404); }
+        $result = InecSourceMonitorService::testConnection((string)$row['url']);
+        $this->audit('inec_source_registry_test', 'geography', 'inec_source_registry', (int)$id, 'Connection test: ' . ($result['ok'] ? 'ok' : 'failed') . ' ' . ($result['http_status'] ?? ''));
+        $this->successJson($result, $result['ok'] ? 'Connection test completed.' : 'Connection test failed.');
+    }
+
+    public function checkRegistrySource(string $id): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager');
+        $row = Database::fetch('SELECT * FROM inec_source_registry WHERE id=:id', ['id' => (int)$id]);
+        if (!$row) { $this->errorJson('Registry source not found.', 404); }
+        $result = InecSourceMonitorService::checkRegistrySource((int)$id, Auth::id(), 'manual');
+        $this->audit('inec_source_registry_check', 'geography', 'inec_source_registry', (int)$id, 'Source check: ' . ($result['status'] ?? 'unknown'));
+        $this->successJson($result, ($result['ok'] ?? false) ? 'Source checked.' : 'Source check completed with issues.');
+    }
+
+    public function downloadRegistryCandidate(string $id): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager');
+        $row = Database::fetch('SELECT * FROM inec_source_registry WHERE id=:id', ['id' => (int)$id]);
+        if (!$row) { $this->errorJson('Registry source not found.', 404); }
+        $url = trim((string)Request::input('url'));
+        $v = InecSourceMonitorService::isAllowedDownloadUrl($url);
+        if (!$v['ok']) { $this->errorJson('Download URL rejected: ' . ($v['error'] ?? 'invalid')); }
+        $result = InecSourceMonitorService::downloadCandidateForRegistry((int)$id, $v['normalized_url'], Auth::id());
+        $this->audit('inec_source_registry_download', 'geography', 'inec_source_registry', (int)$id, 'Candidate download: ' . (($result['ok'] ?? false) ? 'ok' : 'failed') . ' ' . ($result['sha256'] ?? ''));
+        if (!($result['ok'] ?? false)) { $this->errorJson('Download failed: ' . ($result['error'] ?? 'unknown')); }
+        // Do not expose internal filesystem paths.
+        unset($result['staging_path']);
+        if (isset($result['archive']['stored_path'])) $result['archive']['stored_path'] = '[private]';
+        if (isset($result['archive']['sidecar_path'])) $result['archive']['sidecar_path'] = '[private]';
+        $this->successJson($result, 'File downloaded to private staging/archive. No automatic import/verification/publication performed.');
+    }
+
+    public function registryRuns(string $id): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'auditor');
+        $runs = Database::fetchAll('SELECT id,registry_id,run_type,status,request_url,http_status,etag,last_modified,checksum_sha256,file_size_bytes,started_at,finished_at,error_message,metadata_json FROM inec_sync_runs WHERE registry_id=:id ORDER BY id DESC LIMIT 100', ['id' => (int)$id]);
+        $this->successJson(['runs' => $runs]);
+    }
+
+    public function apiRegistry(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager', 'auditor');
+        $rows = Database::fetchAll('SELECT * FROM inec_source_registry ORDER BY election_year DESC, id DESC LIMIT 200') ?: [];
+        $this->successJson(['registry' => $rows]);
+    }
+
+    public function seedRegistry(): void
+    {
+        Auth::requireRole('super_admin', 'campaign_director', 'data_manager');
+        $seeds = [
+            ['name' => 'INEC Homepage (official publication monitor)', 'url' => 'https://www.inecnigeria.org/', 'source_kind' => 'official_page', 'election_year' => 2027, 'notes' => 'Official INEC homepage. Publication-monitoring source only; not a confirmed 2027 register download endpoint.'],
+            ['name' => 'INEC PVC Statistics Page (official monitor)', 'url' => 'https://inecnigeria.org/statistics/pvc', 'source_kind' => 'official_page', 'election_year' => 2027, 'notes' => 'Official PVC statistics page. PVC collection stats are not registered-voter totals. Monitoring only.'],
+            ['name' => 'INEC 2027 General Elections Update (official publication monitor)', 'url' => 'https://www.inecnigeria.org/elections/2027-general-elections-update', 'source_kind' => 'official_page', 'election_year' => 2027, 'notes' => 'Official 2027 election update page. Publication-monitoring source only; no confirmed aggregate download endpoint.'],
+        ];
+        $created = 0;
+        foreach ($seeds as $s) {
+            $v = InecSourceMonitorService::validateUrl($s['url']);
+            if (!$v['ok']) continue;
+            $exists = Database::fetch('SELECT id FROM inec_source_registry WHERE url = :u AND (election_year <=> :y)', ['u' => $v['normalized_url'], 'y' => $s['election_year']]);
+            if ($exists) continue;
+            Database::insert('inec_source_registry', [
+                'name' => $s['name'],
+                'source_kind' => $s['source_kind'],
+                'url' => $v['normalized_url'],
+                'election_year' => $s['election_year'],
+                'is_enabled' => 1,
+                'allow_auto_sync' => 0,
+                'verification_status' => 'pending',
+                'notes' => $s['notes'],
+                'metadata_json' => json_encode(['publisher' => 'Independent National Electoral Commission (INEC)', 'source_category' => 'publication_page', 'dataset_type' => 'registered_voter_statistics', 'expected_format' => 'html/pdf/csv/xlsx/json', 'monitoring_frequency' => 'daily', 'seeded' => true], JSON_UNESCAPED_SLASHES),
+                'created_by' => Auth::id(),
+                'created_at' => date('Y-m-d H:i:s'),
+                'updated_at' => date('Y-m-d H:i:s'),
+            ]);
+            $created++;
+        }
+        $this->audit('inec_source_registry_seed', 'geography', 'inec_source_registry', null, "Seeded $created official INEC registry sources");
+        $this->flash('success', "Seeded $created official INEC source registry entries (existing entries preserved).");
+        $this->redirect('geography/inec-sources/registry');
     }
 
     private function scopeName(string $scope, int $id): ?string

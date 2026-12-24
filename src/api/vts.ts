@@ -121,6 +121,25 @@ export const vtsApi = {
   /** Per-polling-unit provenance/history (read-only). */
   pollingUnitDetail: (id: number, year?: number) =>
     requestJson(`/api/geography/polling-units/${id}${yearQuery(year)}`, 60),
+
+  /** Read-only official historical election geography summary (no voter counts). */
+  historicalGeography: (year?: number) =>
+    requestJson(`/api/mobile/geography/historical${yearQuery(year)}`, 120),
+
+  zones: (year?: number) =>
+    requestJson(`/api/geography/inec/zones${yearQuery(year)}`, 120),
+
+  comparison: (base = 2023, compare = 2027) =>
+    requestJson(`/api/geography/inec/comparison?years=${encodeURIComponent(String(base))},${encodeURIComponent(String(compare))}`, 120),
+
+  demographics: (year?: number) =>
+    requestJson(`/api/geography/inec/demographics${yearQuery(year)}`, 120),
+
+  stateAnalytics: (year?: number, compareYear?: number) =>
+    requestJson(`/api/geography/inec/state-analytics${yearQuery(year)}${compareYear ? `&compare_year=${compareYear}` : ''}`, 120),
+
+  mapData: (year?: number) =>
+    requestJson(`/api/geography/inec/map-data${yearQuery(year)}`, 120),
 };
 
 export default vtsApi;
